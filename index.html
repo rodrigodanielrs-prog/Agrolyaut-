@@ -3472,13 +3472,72 @@ function corners(lat, lng, x0, y0, w, h, deg) {
 function _rotXY(u,v,deg){ var r=deg*Math.PI/180; return [u*Math.cos(r)+v*Math.sin(r), -u*Math.sin(r)+v*Math.cos(r)]; }
 function _normAng(a){ a=((a%360)+360)%360; if(a>180) a-=360; return Math.round(a*10)/10; }
 function expPw(e){ return (e.nLinhas&&e.espLinhas) ? parseFloat((e.nLinhas*e.espLinhas).toFixed(3)) : (e.pLarg||0.17); }
-function trSig(e){ return [e.nTrat, e.nBlocos||1, expPw(e), e.pComp, e.espTrat||0].join('|'); }
+/* (v58) PARTES — só em "Sem delineamento": o ensaio (ex.: vitrine com 50 cultivares) é
+   dividido em pedaços sem repetir tratamentos (ex.: 25 + 25). A numeração e a ordem não mudam;
+   cada parte vira uma unidade no campo que gira, se move e é encaixada no talhão como um bloco.
+   Unidade u = bloco*nPartes + parte (sem partes, u = bloco). */
+function partesDe(e){
+  if(!e||e.delin!=='NONE') return null;
+  var P=e.partes; if(!P||!P.length||P.length<2) return null;
+  var s=0; for(var i=0;i<P.length;i++){ var x=P[i]; if(!(x>=1)||x!==Math.round(x)) return null; s+=x; }
+  return s===(e.nTrat||0)?P:null;
+}
+function nPartes(e){ var P=partesDe(e); return P?P.length:1; }
+function nUnid(e){ return (e.nBlocos||1)*nPartes(e); }
+function parteDeT(e,t){ var P=partesDe(e); if(!P) return 0; for(var i=0,s=0;i<P.length;i++){ s+=P[i]; if(t<s) return i; } return P.length-1; }
+function parteIni(e,p){ var P=partesDe(e); if(!P) return 0; var s=0; for(var i=0;i<p;i++) s+=P[i]; return s; }
+function unidDe(e,b,t){ return b*nPartes(e)+parteDeT(e,t); }
+function _trU(e,r){ return r.u!=null?r.u:r.b; }
+function unidRot(e,u,curto){
+  var nP=nPartes(e), b=Math.floor(u/nP), p=u%nP;
+  if(nP===1) return curto?'B'+(b+1):'Bloco '+(b+1);
+  var comB=(e.nBlocos||1)>1;
+  return curto ? (comB?'B'+(b+1)+'·':'')+'P'+(p+1) : (comB?'Bloco '+(b+1)+' · ':'')+'Parte '+(p+1);
+}
+function _partesIguais(n,k){ k=Math.max(2,Math.min(k,n)); var a=[], q=Math.floor(n/k), r=n%k; for(var i=0;i<k;i++) a.push(q+(i<r?1:0)); return a; }
+function _partesTxt(P){ return P.join(' + '); }
+function onPartesN(el,id){
+  var e=getExp(id); if(!e) return; var k=parseInt(el.value,10)||1;
+  snapshotState();
+  if(k<2){ e.partes=null; e.trechos=null; e.trechosSig=null; e._blSel=null; }
+  else { if(k>e.nTrat){ toast('Não dá para ter mais partes que tratamentos','tr'); k=e.nTrat; } e.partes=_partesIguais(e.nTrat,k); e.trechos=null; e.trechosSig=null; e._blSel=null; }
+  drawExp(e); renderExpPanel(); autoSaveLastProject();
+  if(partesDe(e)) toast('✓ Ensaio dividido em '+e.partes.length+' partes: '+_partesTxt(e.partes)+' parcelas. Arraste o ◆ de cada parte no mapa');
+}
+function onPartesTam(el,id){
+  var e=getExp(id); if(!e) return;
+  var v=String(el.value||'').split(/[^0-9]+/).filter(Boolean).map(function(x){ return parseInt(x,10); });
+  var soma=v.reduce(function(a,b){ return a+b; },0);
+  if(v.length<2 || v.some(function(x){ return !(x>=1); }) || soma!==e.nTrat){
+    el.style.borderColor='var(--red)'; el.style.boxShadow='0 0 0 2px rgba(248,81,73,.35)';
+    toast('As partes precisam somar '+e.nTrat+' tratamentos (agora somam '+soma+'). Ex.: '+_partesTxt(_partesIguais(e.nTrat,Math.max(2,v.length||2))),'tr',7000); return;
+  }
+  snapshotState();
+  e.partes=v; e.trechos=null; e.trechosSig=null; e._blSel=null;
+  drawExp(e); renderExpPanel(); autoSaveLastProject();
+  toast('✓ Partes: '+_partesTxt(v)+' parcelas');
+}
+function partesCampo(e){
+  if(e.delin!=='NONE') return '';
+  var P=partesDe(e), k=P?P.length:1, id=e.id;
+  return '<div class="ep-field" style="background:var(--card);border:1px solid '+(P?'var(--yel)':'var(--bord)')+';border-radius:5px;padding:6px 8px;margin-bottom:8px">'+
+    '<label>✂ Dividir o ensaio em partes <span style="color:var(--mut);font-weight:400">(sem repetir tratamentos)</span></label>'+
+    '<div style="display:flex;gap:6px;align-items:center">'+
+      '<input type="number" class="ep-inp" style="width:62px" min="1" max="'+e.nTrat+'" value="'+k+'" onchange="onPartesN(this,'+id+')" title="1 = ensaio inteiro">'+
+      (P?'<input type="text" inputmode="numeric" class="ep-inp" style="flex:1" value="'+_partesTxt(P)+'" onchange="onPartesTam(this,'+id+')" title="Parcelas em cada parte, na ordem. Ex.: 30 + 20" oninput="this.style.borderColor=\'\';this.style.boxShadow=\'\'">'
+        :'<span style="font-size:10.5px;color:var(--mut);flex:1">1 = inteiro. Use 2 ou mais para quebrar o ensaio e acomodar melhor no talhão.</span>')+
+    '</div>'+
+    (P?'<div style="font-size:10px;color:var(--mut);margin-top:4px;line-height:1.5">Parcelas por parte, na ordem dos tratamentos (ex.: 30 + 20). Cada parte gira, se move e é encaixada no talhão separadamente; a numeração das parcelas continua de uma parte para a outra.</div>':'')+
+  '</div>';
+}
+function trSig(e){ var s=[e.nTrat, e.nBlocos||1, expPw(e), e.pComp, e.espTrat||0].join('|'), P=partesDe(e); return P? s+'|P'+P.join('+') : s; }
 function trValidos(e){
   var T=e.trechos; if(!T||!T.length) return false;
   if(e.trechosSig!==trSig(e)) return false;
   var nB=e.nBlocos||1, nT=e.nTrat, n=0, vis={};
   for(var i=0;i<T.length;i++){
     var r=T[i]; if(!(r.b>=0&&r.b<nB&&r.t0>=0&&r.t1<nT&&r.t0<=r.t1)) return false;
+    if(_trU(e,r)!==unidDe(e,r.b,r.t0) || unidDe(e,r.b,r.t1)!==unidDe(e,r.b,r.t0)) return false;
     for(var t=r.t0;t<=r.t1;t++){ var k=r.b+'|'+t; if(vis[k]) return false; vis[k]=1; n++; }
   }
   return n===nB*nT;
@@ -3512,23 +3571,23 @@ function expGeom(e){
   if(usa){
     e.trechos.forEach(function(r,i){
       var L_=trComp(e,r);
-      out.contornos.push({b:r.b, i:i, rot:(r.rot||0), ll:_trPts(r,0,0,L_,ph).map(function(p){ return expLL(e,p[0],p[1]); }),
+      out.contornos.push({b:r.b, u:_trU(e,r), i:i, rot:(r.rot||0), ll:_trPts(r,0,0,L_,ph).map(function(p){ return expLL(e,p[0],p[1]); }),
         ctr:(function(){ var c=_trPts(r,L_/2,ph/2,0,0)[0]; return expLL(e,c[0],c[1]); })(),
         topo:(function(){ var c=_trPts(r,L_/2,-6,0,0)[0]; return expLL(e,c[0],c[1]); })()});
     });
   } else {
     var bW=nT*pw+(nT-1)*et;
     for(var b=0;b<nB;b++){ var y0=b*(ph+eb);
-      out.contornos.push({b:b, i:b, rot:0, ll:corners(e.lat,e.lng,0,y0,bW,ph,deg), ctr:offsetM(e.lat,e.lng,bW/2,y0+ph/2,deg), topo:offsetM(e.lat,e.lng,bW/2,-6,deg)}); }
+      out.contornos.push({b:b, u:b, i:b, rot:0, ll:corners(e.lat,e.lng,0,y0,bW,ph,deg), ctr:offsetM(e.lat,e.lng,bW/2,y0+ph/2,deg), topo:offsetM(e.lat,e.lng,bW/2,-6,deg)}); }
   }
   for(var b=0;b<nB;b++) for(var t=0;t<nT;t++){
     if(usa){
       var r=trDe(e,b,t), u0=(t-r.t0)*(pw+et);
       var pts=_trPts(r,u0,0,pw,ph), c=_trPts(r,u0+pw/2,ph/2,0,0)[0];
-      out.plots.push({b:b,t:t,rot:deg+(r.rot||0),ll:pts.map(function(p){ return expLL(e,p[0],p[1]); }),ctr:expLL(e,c[0],c[1])});
+      out.plots.push({b:b,t:t,u:_trU(e,r),rot:deg+(r.rot||0),ll:pts.map(function(p){ return expLL(e,p[0],p[1]); }),ctr:expLL(e,c[0],c[1])});
     } else {
       var x0=t*(pw+et), y0=b*(ph+eb);
-      out.plots.push({b:b,t:t,rot:deg,ll:corners(e.lat,e.lng,x0,y0,pw,ph,deg),ctr:offsetM(e.lat,e.lng,x0+pw/2,y0+ph/2,deg)});
+      out.plots.push({b:b,t:t,u:b,rot:deg,ll:corners(e.lat,e.lng,x0,y0,pw,ph,deg),ctr:offsetM(e.lat,e.lng,x0+pw/2,y0+ph/2,deg)});
     }
   }
   return out;
@@ -3542,8 +3601,8 @@ function _arrLer(id){
   return {k:Math.round(v('tr-k-',1)), quad:q?q.checked:false, serp:sp?sp.checked:true, gF:v('tr-gf-',NaN), nC:Math.round(v('tr-cn-',0)), aC:v('tr-ca-',0)};
 }
 // número de fileiras que deixa o bloco mais próximo de um quadrado
-function kQuadrado(e,gF,nC,aC){
-  var pw=expPw(e), ph=e.pComp||5, et=e.espTrat||0, nT=e.nTrat, best=1, bd=1e9;
+function kQuadrado(e,gF,nC,aC,nTp){
+  var pw=expPw(e), ph=e.pComp||5, et=e.espTrat||0, nT=nTp||e.nTrat, best=1, bd=1e9;
   for(var k=1;k<=nT;k++){
     var n=Math.ceil(nT/k), W=n*pw+(n-1)*et+(nC&&nC<n?aC:0), H=k*ph+(k-1)*gF, d=Math.abs(Math.log(W/H));
     if(d<bd-1e-9){ bd=d; best=k; }
@@ -3567,9 +3626,12 @@ function trArranjo(id, o){
   var doPainel=!o; o=o||_arrLer(id);
   var et=e.espTrat||0, eb=e.espBlocos||0, nB=e.nBlocos||1, nT=e.nTrat;
   var gF=(o.gF==null||isNaN(o.gF))?eb:o.gF, nC=Math.max(0,Math.round(o.nC||0)), aC=Math.max(0,o.aC||0);
-  var k=Math.max(1,Math.min(o.quad?kQuadrado(e,gF,nC,aC):(o.k||1),nT));
-  var tam=Math.ceil(nT/k), aviso='';
-  if(_carrIsola(nT,tam,nC)){
+  // (v58) com partes, as fileiras são montadas dentro de cada parte
+  var PZ=partesDe(e)||[nT], nMax=Math.max.apply(null,PZ);
+  var k=Math.max(1,Math.min(o.quad?kQuadrado(e,gF,nC,aC,nMax):(o.k||1),nMax));
+  var tam=Math.ceil(nMax/k), aviso='';
+  function isola(c){ return PZ.some(function(n){ return _carrIsola(n,Math.ceil(n/k),c); }); }
+  if(isola(nC)){
     var meio=_carrMeio(nT,tam);
     if(doPainel){
       // pelo painel: não aplica; sugere o meio da fileira e deixa a pessoa confirmar
@@ -3580,30 +3642,34 @@ function trArranjo(id, o){
     }
     // vindo do Guia de Ensaios: o carreador vai para o meio da fileira
     aviso=_carrTxt(nC,tam)+(meio?' Ele foi colocado no meio (depois da parcela '+meio+').':' As fileiras são curtas demais: o arranjo ficou sem carreador.');
-    nC=meio;
+    nC=meio; if(isola(nC)) nC=0;
   }
-  snapshotState(); calcPLarg(e);
+  if(!o.silencioso) snapshotState(); calcPLarg(e);
   var pw=e.pLarg, ph=e.pComp;
   var T=[], y=0, gl=0, P=pw+et;
   function colX(c){ return c*P+(nC&&c>=nC?aC:0); }
-  for(var b=0;b<nB;b++){
-    if(b>0) y+=eb-gF;
-    for(var p=0,t0=0;t0<nT;p++,t0+=tam){
-      var t1=Math.min(nT-1,t0+tam-1), n=t1-t0+1, rev=o.serp&&(gl%2===1), cort=(nC>0&&nC<n);
+  var nPt=PZ.length, uu=0, uAt=null;
+  function tr_(o_){ if(uAt!=null) o_.u=uAt; T.push(o_); }
+  for(var b=0;b<nB;b++) for(var pp=0;pp<nPt;pp++,uu++){
+    if(uu>0) y+=eb-gF;
+    var s0=(nPt>1?parteIni(e,pp):0), nP_=PZ[pp], tP=Math.ceil(nP_/k); uAt=nPt>1?b*nPt+pp:null;
+    for(var t0=s0;t0<s0+nP_;t0+=tP){
+      var t1=Math.min(s0+nP_-1,t0+tP-1), n=t1-t0+1, rev=o.serp&&(gl%2===1), cort=(nC>0&&nC<n);
       if(!rev){
-        if(cort){ T.push({b:b,t0:t0,t1:t0+nC-1,x:0,y:y,rot:0}); T.push({b:b,t0:t0+nC,t1:t1,x:colX(nC),y:y,rot:0}); }
-        else T.push({b:b,t0:t0,t1:t1,x:0,y:y,rot:0});
+        if(cort){ tr_({b:b,t0:t0,t1:t0+nC-1,x:0,y:y,rot:0}); tr_({b:b,t0:t0+nC,t1:t1,x:colX(nC),y:y,rot:0}); }
+        else tr_({b:b,t0:t0,t1:t1,x:0,y:y,rot:0});
       } else {
         // anda da direita para a esquerda: colunas n-1 ... 0
-        if(cort){ T.push({b:b,t0:t0,t1:t0+(n-nC)-1,x:colX(n-1)+pw,y:y+ph,rot:180}); T.push({b:b,t0:t0+(n-nC),t1:t1,x:colX(nC-1)+pw,y:y+ph,rot:180}); }
-        else T.push({b:b,t0:t0,t1:t1,x:colX(n-1)+pw,y:y+ph,rot:180});
+        if(cort){ tr_({b:b,t0:t0,t1:t0+(n-nC)-1,x:colX(n-1)+pw,y:y+ph,rot:180}); tr_({b:b,t0:t0+(n-nC),t1:t1,x:colX(nC-1)+pw,y:y+ph,rot:180}); }
+        else tr_({b:b,t0:t0,t1:t1,x:colX(n-1)+pw,y:y+ph,rot:180});
       }
       y+=ph+gF; gl++;
     }
   }
   e.trechos=T; e.trechosSig=trSig(e); e.arranjo={k:k,quad:!!o.quad,serp:!!o.serp,gF:gF,nC:nC,aC:aC,ang:[]}; e._blSel=null;
+  if(o.silencioso) return aviso;
   drawExp(e); renderExpPanel(); autoSaveLastProject();
-  toast('✓ Arranjo aplicado: '+nB+' bloco(s) com '+k+' fileira(s). Gire ou arraste cada bloco no mapa');
+  toast(partesDe(e)?'✓ Arranjo aplicado: '+nUnid(e)+' parte(s) com até '+k+' fileira(s). Gire ou arraste cada parte no mapa':'✓ Arranjo aplicado: '+nB+' bloco(s) com '+k+' fileira(s). Gire ou arraste cada bloco no mapa');
   return aviso;
 }
 // (v57) Experimentos montados antes desta versão: acha as fileiras cortadas com 1 parcela solta
@@ -3636,7 +3702,8 @@ function trTirarCarreador(id){
   toast('✓ Carreador retirado: '+P.length+' parcela(s) solta(s) voltaram para as fileiras',null,5000);
 }
 // operações num bloco inteiro (todos os trechos do bloco)
-function _blTrechos(e,b){ return (e.trechos||[]).filter(function(r){ return r.b===b; }); }
+// (v58) "bloco" aqui é a unidade de campo: o bloco, ou cada parte dele quando o ensaio é dividido
+function _blTrechos(e,u){ return (e.trechos||[]).filter(function(r){ return _trU(e,r)===u; }); }
 function _blCentro(e,b){
   var sx=0,sy=0,sw=0;
   _blTrechos(e,b).forEach(function(r){ var w=trComp(e,r), c=_trPts(r,w/2,(e.pComp||5)/2,0,0)[0]; sx+=c[0]*w; sy+=c[1]*w; sw+=w; });
@@ -3661,7 +3728,7 @@ function blSel(id,b){
   if(activeExp!==id){ activeExp=id; renderExpList(); }
   e._blSel=(b==null||e._blSel===b&&arguments[2]!=='fixo')?null:b; e._blSnap=false;
   drawExp(e); renderExpPanel();
-  toast(e._blSel==null?'Rotação: experimento inteiro':'Rotação: só o Bloco '+(e._blSel+1));
+  toast(e._blSel==null?'Rotação: experimento inteiro':'Rotação: só '+(nPartes(e)>1?'a ':'o ')+unidRot(e,e._blSel));
 }
 function blMover(id,b,dE,dN){
   var e=getExp(id); if(!e||!trValidos(e)) return;
@@ -3681,7 +3748,7 @@ function trDetalhe(id,b){ var k=id+'|'+b; _trAbertos[k]=!_trAbertos[k]; renderEx
 function trJuntar(id){
   var e=getExp(id); if(!e) return; snapshotState();
   e.trechos=null; e.trechosSig=null; e._blSel=null; if(e.arranjo) e.arranjo.ang=[]; drawExp(e); renderExpPanel(); autoSaveLastProject();
-  toast('Trechos desfeitos: croqui inteiro');
+  toast(partesDe(e)?'Partes de volta à disposição inicial, uma abaixo da outra':'Trechos desfeitos: croqui inteiro');
 }
 function _trCentro(e,r){ var L_=trComp(e,r), ph=e.pComp; return _trPts(r,L_/2,ph/2,0,0)[0]; }
 function trGirar(id,i,delta,abs){
@@ -3720,34 +3787,38 @@ function trConflitos(e){
   for(var i=0;i<R.length;i++) for(var j=i+1;j<R.length;j++) if(sat(R[i],R[j])) out.push([i,j]);
   return out;
 }
-function trRot(e,i){ var r=e.trechos[i], ks=e.trechos.filter(function(x){ return x.b===r.b; }); var k=ks.indexOf(r); return 'B'+(r.b+1)+(ks.length>1?'.'+(k+1):''); }
+function trRot(e,i){ var r=e.trechos[i], u=_trU(e,r), ks=e.trechos.filter(function(x){ return _trU(e,x)===u; }); var k=ks.indexOf(r); return unidRot(e,u,true)+(ks.length>1?'.'+(k+1):''); }
 function trPainel(e){
   var id=e.id, tem=trValidos(e), a=e.arranjo||{};
   var bt='style="min-width:30px;padding:3px 6px;background:var(--card);border:1px solid var(--bord);color:var(--txt);border-radius:4px;cursor:pointer;font-size:11px"';
   var lab='style="font-size:10.5px;color:var(--mut);display:block;margin-bottom:2px"';
-  var h='<div class="ep-section"><div class="ep-sec-title">🧩 Arranjo dos blocos no talhão</div>';
-  if(!tem){
+  var PZ=partesDe(e), nU=nUnid(e), nomeU=PZ?'parte':'bloco';
+  var h='<div class="ep-section"><div class="ep-sec-title">🧩 Arranjo '+(PZ?'das partes':'dos blocos')+' no talhão</div>';
+  if(!tem || PZ){
     var k0=a.k||1;
-    h+='<div style="font-size:10.5px;color:var(--mut);line-height:1.5;margin-bottom:6px">Monte cada bloco em fileiras para deixá-lo mais compacto (quase quadrado) e depois gire ou arraste cada bloco para encaixar no talhão. A numeração e o sorteio não mudam.</div>'+
+    if(tem) h+='<details style="margin-bottom:8px"><summary style="font-size:11px;cursor:pointer;color:var(--txt)">Montar cada parte em fileiras (opcional)</summary><div style="padding-top:6px">';
+    h+='<div style="font-size:10.5px;color:var(--mut);line-height:1.5;margin-bottom:6px">Monte cada '+nomeU+' em fileiras para deixá-lo mais compacto (quase quadrado) e depois gire ou arraste cada bloco para encaixar no talhão. A numeração e o sorteio não mudam.</div>'+
       '<div class="ep-grid2">'+
-        '<div class="ep-field"><label '+lab+'>Fileiras por bloco</label><input type="number" min="1" max="'+e.nTrat+'" id="tr-k-'+id+'" class="ep-inp" value="'+k0+'"'+(a.quad===false?'':' disabled')+'></div>'+
+        '<div class="ep-field"><label '+lab+'>Fileiras por '+nomeU+'</label><input type="number" min="1" max="'+e.nTrat+'" id="tr-k-'+id+'" class="ep-inp" value="'+k0+'"'+(a.quad===false?'':' disabled')+'></div>'+
         '<div class="ep-field"><label '+lab+'>Corredor entre fileiras (m)</label><input type="text" inputmode="decimal" id="tr-gf-'+id+'" class="ep-inp" value="'+fmtBR(a.gF!=null?a.gF:e.espBlocos)+'"></div>'+
         '<div class="ep-field"><label '+lab+' title="Coluna vazia que corta todas as fileiras do bloco. Não é o número de carreadores: é a posição. Ex.: fileira de 12 parcelas, 6 = carreador no meio.">Carreador depois da parcela nº (posição; 0 = sem)</label><input type="number" min="0" id="tr-cn-'+id+'" class="ep-inp" value="'+(a.nC||0)+'" oninput="this.style.borderColor=\'\';this.style.boxShadow=\'\'"></div>'+
         '<div class="ep-field"><label '+lab+'>Largura do carreador (m)</label><input type="text" inputmode="decimal" id="tr-ca-'+id+'" class="ep-inp" value="'+fmtBR(a.aC!=null?a.aC:e.pLarg)+'"></div>'+
       '</div>'+
       '<label style="font-size:11px;display:flex;gap:6px;align-items:center;margin-bottom:4px"><input type="checkbox" id="tr-q-'+id+'"'+(a.quad===false?'':' checked')+' onchange="var k=document.getElementById(\'tr-k-'+id+'\');if(k)k.disabled=this.checked"> Bloco quadrado (escolhe as fileiras sozinho)</label>'+
       '<label style="font-size:11px;display:flex;gap:6px;align-items:center;margin-bottom:6px"><input type="checkbox" id="tr-serp-'+id+'"'+(a.serp===false?'':' checked')+'> Numeração em serpentina (fileiras alternadas no sentido contrário)</label>'+
-      '<div style="font-size:10.5px;color:var(--mut);margin-bottom:6px">'+e.nTrat+' parcelas por bloco. No formato quadrado: '+(function(){ var k=kQuadrado(e,(a.gF!=null?a.gF:e.espBlocos)||0,0,0); return k+' fileira(s) de até '+Math.ceil(e.nTrat/k)+' parcelas'; })()+'. O carreador é uma posição na fileira: para ficar no meio, use metade das parcelas da fileira (ex.: fileira de 12 → 6).</div>'+
+      '<div style="font-size:10.5px;color:var(--mut);margin-bottom:6px">'+(PZ?'Partes com '+_partesTxt(PZ)+' parcelas':e.nTrat+' parcelas por bloco')+'. No formato quadrado: '+(function(){ var nM=PZ?Math.max.apply(null,PZ):e.nTrat, k=kQuadrado(e,(a.gF!=null?a.gF:e.espBlocos)||0,0,0,nM); return k+' fileira(s) de até '+Math.ceil(nM/k)+' parcelas'; })()+'. O carreador é uma posição na fileira: para ficar no meio, use metade das parcelas da fileira (ex.: fileira de 12 → 6).</div>'+
       '<button class="btn btn-ghost" style="margin:0" onclick="trArranjo('+id+')">🧩 Aplicar arranjo</button>';
-  } else {
-    var cf=trConflitos(e), nB=e.nBlocos||1;
-    h+='<div style="font-size:10.5px;color:var(--mut);line-height:1.5;margin-bottom:6px">Arraste o ◆ de cada bloco no mapa, ou use os botões. A rotação geral acima gira o conjunto todo.</div>'+
+    if(tem) h+='</div></details>';
+  }
+  if(tem){
+    var cf=trConflitos(e), nB=nU;
+    h+='<div style="font-size:10.5px;color:var(--mut);line-height:1.5;margin-bottom:6px">Arraste o ◆ de cada '+nomeU+' no mapa, ou use os botões. A rotação geral acima gira o conjunto todo.</div>'+
       '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label style="font-size:11px">Passo das setas</label>'+
       '<select id="tr-passo-'+id+'" class="ep-inp" style="width:auto"><option value="0,5">0,5 m</option><option value="1" selected>1 m</option><option value="5">5 m</option></select></div>';
     for(var b=0;b<nB;b++){
       var tb=_blTrechos(e,b), ab=_trAbertos[id+'|'+b];
       h+='<div style="border:1px solid '+(e._blSel===b?'var(--yel)':'var(--bord)')+';border-radius:5px;padding:6px;margin-bottom:5px">'+
-        '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><b style="font-size:11px;cursor:pointer'+(e._blSel===b?';color:var(--yel)':'')+'" onclick="blSel('+id+','+b+')" title="Selecionar: a Rotação gira só este bloco">'+(e._blSel===b?'◆ ':'')+'Bloco '+(b+1)+'</b><span style="font-size:10px;color:var(--mut);flex:1">'+fmtBR(blAngulo(e,b))+'° · '+tb.length+' trecho(s)</span>'+
+        '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><b style="font-size:11px;cursor:pointer'+(e._blSel===b?';color:var(--yel)':'')+'" onclick="blSel('+id+','+b+')" title="Selecionar: a Rotação gira só '+(PZ?'esta parte':'este bloco')+'">'+(e._blSel===b?'◆ ':'')+unidRot(e,b)+'</b><span style="font-size:10px;color:var(--mut);flex:1">'+(PZ?'parc. '+(parteIni(e,b%PZ.length)+1)+'–'+(parteIni(e,b%PZ.length)+PZ[b%PZ.length])+' · ':'')+fmtBR(blAngulo(e,b))+'° · '+tb.length+' trecho(s)</span>'+
         '<button '+bt+' onclick="trDetalhe('+id+','+b+')">'+(ab?'▾ trechos':'▸ trechos')+'</button></div>'+
         '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">'+
           '<button '+bt+' title="Girar o bloco 90° anti-horário" onclick="blGirar('+id+','+b+',-90)">⟲90</button>'+
@@ -3761,7 +3832,7 @@ function trPainel(e){
           '<button '+bt+' onclick="blMover('+id+','+b+',0,-1)">↓</button>'+
           '<button '+bt+' onclick="blMover('+id+','+b+',1,0)">→</button>'+
         '</div>';
-      if(ab) e.trechos.forEach(function(r,i){ if(r.b!==b) return;
+      if(ab) e.trechos.forEach(function(r,i){ if(_trU(e,r)!==b) return;
         h+='<div style="border-top:1px dashed var(--bord);margin-top:5px;padding-top:5px">'+
           '<div style="font-size:10.5px;margin-bottom:3px">'+trRot(e,i)+' · parcelas '+(r.t0+1)+' a '+(r.t1+1)+' do bloco · '+fmtBR(r.rot||0)+'°</div>'+
           '<div style="display:flex;gap:4px;flex-wrap:wrap">'+
@@ -3777,7 +3848,7 @@ function trPainel(e){
     if(cf.length) h+='<div style="font-size:10.5px;color:var(--red);margin:4px 0">⚠ Partes sobrepostas: '+cf.map(function(p){ return trRot(e,p[0])+' × '+trRot(e,p[1]); }).join(', ')+'</div>';
     var dir={}; e.trechos.forEach(function(r){ var x=((r.rot||0)%180+180)%180; dir[x]=1; });
     if(Object.keys(dir).length>1) h+='<div style="font-size:10.5px;color:var(--yel);margin:4px 0">Atenção: há partes com linhas de semeadura em direções diferentes. Confira se a semeadora consegue passar assim.</div>';
-    h+='<button class="btn btn-ghost" style="margin:4px 0 0" onclick="trJuntar('+id+')">↺ Desfazer arranjo (croqui original)</button>';
+    h+='<button class="btn btn-ghost" style="margin:4px 0 0" onclick="trJuntar('+id+')">'+(PZ?'↺ Recomeçar a disposição das partes':'↺ Desfazer arranjo (croqui original)')+'</button>';
   }
   if(tem) h+=encaixePainel(e);
   h+=ordemPainel(e);
@@ -3905,7 +3976,7 @@ function encaixarNoTalhao(id){
     if(poly.length>1&&poly[0][0]===poly[poly.length-1][0]&&poly[0][1]===poly[poly.length-1][1]) poly.pop();
     var obst=[]; exps.forEach(function(x){ if(x.id===e.id||x.visible===false||!x._gj) return;
       x._gj.forEach(function(g){ obst.push(g.geometry.coordinates[0].map(function(c){ return _enu(e,c[0],c[1]); })); }); });
-    var nB=e.nBlocos||1, cx=[], A=e.angle||0;
+    var nB=nUnid(e), cx=[], A=e.angle||0;
     for(var b=0;b<nB;b++) cx.push(_blCaixa(e,b));
     var perto=null; if(modo==='perto'){ var c0=_rotXY(cx[0].c[0],cx[0].c[1],A); perto=c0; }
     var R=encaixeCalc(poly,obst,cx.map(function(c){ return {W:c.W,H:c.H}; }),{margem:M,gap:G,inicio:modo==='b'?1:0,perto:perto});
@@ -3927,8 +3998,9 @@ function encaixarNoTalhao(id){
     e._blSel=null; e.encaixe={talhao:f.uid||'', nome:f.name, margem:M, gap:G, modo:modo};
     drawExp(e); renderExpPanel(); autoSaveLastProject(); fitExp(e);
     var t=((Date.now()-t0)/1000).toFixed(1);
-    if(R.faltou) toast('Couberam '+R.blocos.length+' de '+nB+' blocos em "'+f.name+'". Os demais ficaram onde estavam: reduza as distâncias ou escolha outro talhão','tr');
-    else toast('✓ '+nB+' blocos encaixados em "'+f.name+'" ('+t+' s). Ajuste à mão se quiser');
+    var nm_=partesDe(e)?'partes':'blocos';
+    if(R.faltou) toast('Couberam '+R.blocos.length+' de '+nB+' '+nm_+' em "'+f.name+'". As demais ficaram onde estavam: reduza as distâncias ou escolha outro talhão','tr');
+    else toast('✓ '+nB+' '+nm_+' encaixad'+(partesDe(e)?'as':'os')+' em "'+f.name+'" ('+t+' s). Ajuste à mão se quiser');
   },60);
 }
 function encaixePainel(e){
@@ -3941,10 +4013,10 @@ function encaixePainel(e){
     '<div class="ep-field"><label '+lab+'>Talhão</label><select id="enc-t-'+id+'" class="ep-inp">'+L_.map(function(f){ var u=String(f.uid||f.id); return '<option value="'+xa(u)+'"'+(u===String(selU)?' selected':'')+'>'+xe(f.name)+' · '+fmtArea(featAreaM2(f))+'</option>'; }).join('')+'</select></div>'+
     '<div class="ep-grid2">'+
       '<div class="ep-field"><label '+lab+'>Distância da borda (m)</label><input type="text" inputmode="decimal" id="enc-m-'+id+'" class="ep-inp" value="'+fmtBR(enc.margem!=null?enc.margem:1)+'"></div>'+
-      '<div class="ep-field"><label '+lab+'>Entre blocos (m)</label><input type="text" inputmode="decimal" id="enc-g-'+id+'" class="ep-inp" value="'+fmtBR(enc.gap!=null?enc.gap:(e.espBlocos||1))+'"></div>'+
+      '<div class="ep-field"><label '+lab+'>Entre '+(partesDe(e)?'partes':'blocos')+' (m)</label><input type="text" inputmode="decimal" id="enc-g-'+id+'" class="ep-inp" value="'+fmtBR(enc.gap!=null?enc.gap:(e.espBlocos||1))+'"></div>'+
     '</div>'+
     '<div class="ep-field"><label '+lab+'>Começar</label><select id="enc-i-'+id+'" class="ep-inp">'+
-      [['perto','Perto de onde o bloco 1 está agora'],['a','Numa ponta do talhão'],['b','Na outra ponta']].map(function(o){ return '<option value="'+o[0]+'"'+((enc.modo||'perto')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select></div>'+
+      [['perto','Perto de onde '+(partesDe(e)?'a parte 1':'o bloco 1')+' está agora'],['a','Numa ponta do talhão'],['b','Na outra ponta']].map(function(o){ return '<option value="'+o[0]+'"'+((enc.modo||'perto')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select></div>'+
     '<button class="btn btn-grn" style="margin:2px 0 0" onclick="encaixarNoTalhao('+id+')">🧲 Encaixar blocos no talhão</button>'+
     '<div style="font-size:10px;color:var(--mut);margin-top:4px">Não gostou? Use ↶ para desfazer, ou troque o ponto de início e encaixe de novo.</div>';
   return h+'</div>';
@@ -3956,7 +4028,16 @@ function encaixePainel(e){
    da semeadora no campo. A estaca (numeração do protocolo) não muda.
    ══════════════════════════════════════ */
 function _grade(e,b,t){
-  var nT=e.nTrat, a=e.arranjo;
+  var nT=e.nTrat, a=e.arranjo, PZ=partesDe(e);
+  if(PZ && trValidos(e)){
+    // (v58) fileiras de cada parte, uma depois da outra; serpentina contada como em trArranjo
+    var k=(a&&a.k)||1, R=0, nCm=1, fil=0, j=0, nn=1, pt=parteDeT(e,t);
+    PZ.forEach(function(n,i){ var tp=Math.ceil(n/k), r=Math.ceil(n/tp); nCm=Math.max(nCm,tp);
+      if(i===pt){ var j0=t-parteIni(e,i), fl=Math.floor(j0/tp); j=j0-fl*tp; nn=Math.min(tp,n-fl*tp); fil=R+fl; }
+      R+=r; });
+    var gl=b*R+fil, rev=!!(a&&a.serp)&&(gl%2===1);
+    return {fil:fil, col:rev?(nn-1-j):j, nFil:R, nCol:nCm};
+  }
   if(trValidos(e) && a && a.k>1){
     var tam=Math.ceil(nT/a.k), R=Math.ceil(nT/tam), p=Math.floor(t/tam), j=t-p*tam, n=Math.min(tam,nT-p*tam), gl=b*R+p, rev=(a.serp!==false)&&(gl%2===1);
     return {fil:p, col:rev?(n-1-j):j, nFil:R, nCol:tam};
@@ -4988,6 +5069,10 @@ function drawExp(exp) {
   var nB=exp.nBlocos||1;
   var bW=exp.nTrat*pw+(exp.nTrat-1)*et;
   var gj=[];
+  // (v58) ensaio dividido em partes: sem arranjo válido, as partes ficam uma abaixo da outra, como blocos
+  if(partesDe(exp) && !trValidos(exp)){
+    trArranjo(exp.id,{k:1,quad:false,serp:false,gF:NaN,nC:0,aC:0,silencioso:true});
+  }
   if(exp.trechos&&exp.trechos.length&&!trValidos(exp)){ exp.trechos=null; exp.trechosSig=null; toast('Trechos desfeitos: o tamanho do croqui mudou','ty'); }
   if(trValidos(exp)) _reancorar(exp);
   var G_=expGeom(exp), _tr=G_.trechos, _OI=_ordIdx(exp);
@@ -5031,7 +5116,7 @@ function drawExp(exp) {
       var poly=L.polygon(cc,{color:'#00000055',weight:.8,fillColor:color,fillOpacity:.6}).addTo(MAP);
       // Tooltip + indicador de dados coletados
       var temColeta = coletaTem(exp.id, b+1, tIdx+1);
-      var tipTxt = '<b style="color:'+color+'">'+xe(nm)+'</b><br>'+(_OI?'<b>Plantio nº '+_OI[b+'|'+t]+'</b> · ':'')+(exp.guia&&exp.guia.estacas&&exp.guia.estacas[b]&&exp.guia.estacas[b][t]!=null?'Parcela '+exp.guia.estacas[b][t]+' · ':'')+xe(exp.name)+(exp.delin!=='NONE'?' · B'+(b+1):'')+
+      var tipTxt = '<b style="color:'+color+'">'+xe(nm)+'</b><br>'+(_OI?'<b>Plantio nº '+_OI[b+'|'+t]+'</b> · ':'')+(exp.guia&&exp.guia.estacas&&exp.guia.estacas[b]&&exp.guia.estacas[b][t]!=null?'Parcela '+exp.guia.estacas[b][t]+' · ':'')+xe(exp.name)+(exp.delin!=='NONE'?' · B'+(b+1):'')+(nPartes(exp)>1?' · '+unidRot(exp,unidDe(exp,b,t),true):'')+
                    (temColeta?'<br><span style="color:#3fb950">✓ Com dados</span>':'<br><span style="color:#999">Toque para coletar</span>');
       poly.bindTooltip(tipTxt,{direction:'top',sticky:true});
       // Click opens coleta modal
@@ -5129,7 +5214,7 @@ function drawExp(exp) {
           zIndexOffset: -100
         }).addTo(MAP));
       })(_OI?String(_OI[b+'|'+t]):nm, pw, ph, _tr?_gp.rot:deg);
-      if(_tr){ poly._blk=b; for(var _q=_n0;_q<exp.layers.length;_q++) exp.layers[_q]._blk=b; }
+      if(_tr){ var _u=_gp.u!=null?_gp.u:b; poly._blk=_u; for(var _q=_n0;_q<exp.layers.length;_q++) exp.layers[_q]._blk=_u; }
       gj.push({type:'Feature',
         properties:{exp:exp.id,exp_nome:exp.name,bloco:b+1,trat_idx:tIdx+1,trat_nome:nm},
         geometry:{type:'Polygon',coordinates:[cc.map(function(p){return[p.lng,p.lat];}).concat([[cc[0].lng,cc[0].lat]])]}
@@ -5161,20 +5246,20 @@ function drawExp(exp) {
 
   if(_tr){
     G_.contornos.forEach(function(c){
-      var sel=(exp.id===activeExp&&exp._blSel===c.b);
-      var _ct=L.polygon(c.ll,{color:sel?'#ffffff':exp.color,weight:sel?3:1.5,dashArray:sel?null:'5,4',fill:false,opacity:sel?1:.75,interactive:false}).addTo(MAP); _ct._blk=c.b;
+      var sel=(exp.id===activeExp&&exp._blSel===c.u);
+      var _ct=L.polygon(c.ll,{color:sel?'#ffffff':exp.color,weight:sel?3:1.5,dashArray:sel?null:'5,4',fill:false,opacity:sel?1:.75,interactive:false}).addTo(MAP); _ct._blk=c.u;
       exp.layers.push(_ct);
     });
-    for(var bq=0;bq<(exp.nBlocos||1);bq++){
+    for(var bq=0;bq<nUnid(exp);bq++){
       var cB=_blCentro(exp,bq), llB=expLL(exp,cB[0],cB[1]);
       exp.layers.push(L.marker(llB,{interactive:false,icon:L.divIcon({
-        html:'<div style="background:rgba(0,0,0,.8);color:'+exp.color+';font-family:monospace;font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;white-space:nowrap">B'+(bq+1)+'</div>',
+        html:'<div style="background:rgba(0,0,0,.8);color:'+exp.color+';font-family:monospace;font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;white-space:nowrap">'+unidRot(exp,bq,true)+'</div>',
         iconSize:[0,0],iconAnchor:[-14,9],className:''})}).addTo(MAP)); exp.layers[exp.layers.length-1]._blk=bq;
       if(exp.id===activeExp){
         var hm=L.marker(llB,{draggable:true,zIndexOffset:1100,icon:L.divIcon({
           html:'<div style="width:16px;height:16px;background:#fff;border:3px solid '+exp.color+';transform:rotate(45deg);box-shadow:0 0 6px #000;cursor:move"></div>',
           iconSize:[22,22],iconAnchor:[11,11],className:''})}).addTo(MAP);
-        hm.bindTooltip('Arraste para mover o bloco '+(bq+1),{direction:'top'});
+        hm.bindTooltip('Arraste para mover '+(nPartes(exp)>1?'a ':'o ')+unidRot(exp,bq).toLowerCase(),{direction:'top'});
         (function(b_){
           // (v49) o bloco acompanha o ◆ enquanto é arrastado
           hm.on('dragstart',function(ev){ snapshotState(); exp._drag0=ev.target.getLatLng();
@@ -5529,7 +5614,7 @@ function renderExpPanel() {
         '<div class="ep-grid2">'+
         '<div class="ep-field"><label>Tratamentos</label><input type="number" class="ep-inp" value="'+exp.nTrat+'" min="1" max="200" onchange="onFieldN(this,\'nTrat\','+exp.id+')"></div>'+
         '<div class="ep-field"><label>Blocos</label><input type="number" class="ep-inp" value="'+exp.nBlocos+'" min="1" max="12" onchange="onFieldN(this,\'nBlocos\','+exp.id+')"></div>'+
-        '</div>'
+        '</div>'+partesCampo(exp)
       )+
       '<div class="ep-grid2">'+
         '<div class="ep-field"><label>Linhas/parc.</label><input type="number" class="ep-inp" value="'+exp.nLinhas+'" min="1" max="20" step="1" onchange="onFieldN(this,\'nLinhas\','+exp.id+')"></div>'+
@@ -5543,8 +5628,8 @@ function renderExpPanel() {
       '<div class="ep-field">'+
         (function(){ var bs=(exp._blSel!=null&&trValidos(exp))?exp._blSel:null; exp.__angV=bs!=null?blAngulo(exp,bs):exp.angle;
           return bs!=null
-            ? '<label style="color:var(--yel)">Rotação do Bloco '+(bs+1)+' (°) <a href="javascript:void 0" onclick="blSel('+exp.id+',null)" style="color:var(--mut);font-weight:400;margin-left:6px">girar o experimento inteiro</a></label>'
-            : '<label>Rotação (°)'+(trValidos(exp)?' <span style="color:var(--mut);font-weight:400">· toque no ◆ de um bloco para girar só ele</span>':'')+'</label>'; })()+
+            ? '<label style="color:var(--yel)">Rotação d'+(nPartes(exp)>1?'a ':'o ')+unidRot(exp,bs)+' (°) <a href="javascript:void 0" onclick="blSel('+exp.id+',null)" style="color:var(--mut);font-weight:400;margin-left:6px">girar o experimento inteiro</a></label>'
+            : '<label>Rotação (°)'+(trValidos(exp)?' <span style="color:var(--mut);font-weight:400">· toque no ◆ de '+(nPartes(exp)>1?'uma parte para girar só ela':'um bloco para girar só ele')+'</span>':'')+'</label>'; })()+
         '<div style="display:flex;gap:6px;align-items:center">'+
           '<input type="range" min="-180" max="180" step="1" id="ang-rng-'+exp.id+'" value="'+exp.__angV+'" style="flex:1;accent-color:'+exp.color+'" oninput="onAngle(this,'+exp.id+')">'+
           '<input type="text" inputmode="decimal" class="ep-inp" style="width:64px" value="'+fmtBR(exp.__angV)+'" id="ang-num-'+exp.id+'" onchange="onAngle(this,'+exp.id+')">'+
@@ -5592,7 +5677,9 @@ function onField(el,key,id){
   renderExpList();
   autoSaveLastProject();
 }
-function onFieldN(el,key,id){var exp=getExp(id);if(!exp)return;exp[key]=parseInt(el.value)||1;randomize(exp);drawExp(exp);renderExpPanel();renderExpList();}
+function onFieldN(el,key,id){var exp=getExp(id);if(!exp)return;exp[key]=parseInt(el.value)||1;
+  if(key==='nTrat' && exp.partes && exp.partes.length>1){ var _s=exp.partes.reduce(function(a,b){return a+b;},0); if(_s!==exp.nTrat){ if(exp.nTrat<2) exp.partes=null; else { exp.partes=_partesIguais(exp.nTrat,exp.partes.length); toast('Partes redivididas: '+_partesTxt(exp.partes),'ty'); } } }
+  randomize(exp);drawExp(exp);renderExpPanel();renderExpList();}
 function onFieldF(el,key,id){
   var exp=getExp(id);if(!exp)return;
   var v=numBR(el.value);
@@ -5838,7 +5925,7 @@ function exportXLSX(prefixoAno, parcIni, modo){
       ['Data de Semeadura',exp.dataSemeadura ? new Date(exp.dataSemeadura+'T12:00').toLocaleDateString('pt-BR') : '–','','',''],
       ['Delineamento',exp.delin==='NONE'?'Sem delineamento':exp.delin,'','',''],
       ['Nº Tratamentos',nT,'','',''],
-      ['Nº Blocos',nB,'','',''],
+      ['Nº Blocos',nB,(partesDe(exp)?'Dividido em '+exp.partes.length+' partes: '+_partesTxt(exp.partes)+' parcelas':''),'',''],
       ['Nº Parcelas',nP,'','',''],
       ['Numeração',prefixoAno+'-'+parcIni+' a '+prefixoAno+'-'+(parcIni+nP-1),'','',''],
       ['Esp. entre blocos',exp.espBlocos,'m','',''],
@@ -6089,7 +6176,7 @@ function exportXLSX(prefixoAno, parcIni, modo){
         randomize(exp);
       }
       var tIdx=exp.allocs[b][t];
-          var row=[prefixoAno+'-'+(parcIni+pN-1),exp.delin!=='NONE'?b+1:'–','T'+(tIdx+1),exp.tratNames[tIdx]||('T'+(tIdx+1))];
+          var row=[prefixoAno+'-'+(parcIni+pN-1),exp.delin!=='NONE'?b+1:(nPartes(exp)>1?unidRot(exp,unidDe(exp,b,t),true):'–'),'T'+(tIdx+1),exp.tratNames[tIdx]||('T'+(tIdx+1))];
           // Preenche dados coletados no app
           var coletaData = coletaGet(exp.id, b+1, tIdx+1);
           var valColetado = coletaData[vr.id];
@@ -6523,13 +6610,13 @@ function printCroquiSelecionado(){
 // e largura (através das fileiras), com os cantos para desenhar as cotas.
 function _croquiBlocos(P){
   var B={};
-  P.forEach(function(p){ (B[p.b]=B[p.b]||[]).push(p); });
+  P.forEach(function(p){ var u=(p.u!=null?p.u:p.b); (B[u]=B[u]||[]).push(p); });
   return Object.keys(B).map(function(b){
     var L=B[b], q=L[0].pts, ux=q[1][0]-q[0][0], uy=q[1][1]-q[0][1], n=Math.hypot(ux,uy)||1; ux/=n; uy/=n;
     var vx=-uy, vy=ux, u0=1e9,u1=-1e9,v0=1e9,v1=-1e9, cx=0, cy=0;
     L.forEach(function(p){ p.pts.forEach(function(r){ var u=r[0]*ux+r[1]*uy, v=r[0]*vx+r[1]*vy;
       u0=Math.min(u0,u); u1=Math.max(u1,u); v0=Math.min(v0,v); v1=Math.max(v1,v); }); cx+=p.c[0]; cy+=p.c[1]; });
-    return {b:+b, ux:ux,uy:uy,vx:vx,vy:vy,u0:u0,u1:u1,v0:v0,v1:v1, comp:u1-u0, larg:v1-v0, cx:cx/L.length, cy:cy/L.length, n:L.length};
+    return {b:+b, u:+b, ux:ux,uy:uy,vx:vx,vy:vy,u0:u0,u1:u1,v0:v0,v1:v1, comp:u1-u0, larg:v1-v0, cx:cx/L.length, cy:cy/L.length, n:L.length};
   }).sort(function(a,b){ return a.b-b.b; });
 }
 function _fmtM(x){ var r=Math.round(x*100)/100; return (Math.abs(r*10-Math.round(r*10))<1e-9?r.toFixed(1):r.toFixed(2)).replace('.',',')+' m'; }
@@ -6542,11 +6629,12 @@ function _croquiMedidasHTML(exp, BL){
     +'<tr><td style="text-align:left">Entre parcelas na fileira</td><td><b>'+_fmtM(exp.espTrat||0)+'</b></td></tr>'
     +(k>1?'<tr><td style="text-align:left">Entre fileiras do bloco</td><td><b>'+_fmtM(a.gF!=null?a.gF:(exp.espBlocos||0))+'</b></td></tr>':'')
     +(arr&&a.nC>0?'<tr><td style="text-align:left">Carreador (depois da parcela '+a.nC+')</td><td><b>'+_fmtM(a.aC||0)+'</b></td></tr>':'')
-    +((exp.nBlocos||1)>1?'<tr><td style="text-align:left">Entre blocos'+(arr&&exp.encaixe?' (mínimo do encaixe)':'')+'</td><td><b>'+_fmtM(entreBlocos)+'</b></td></tr>':'')
+    +(nPartes(exp)>1?'<tr><td style="text-align:left">Ensaio dividido em partes (parcelas)</td><td><b>'+_partesTxt(exp.partes)+'</b></td></tr>':'')
+    +(nUnid(exp)>1?'<tr><td style="text-align:left">Entre '+(nPartes(exp)>1?'partes':'blocos')+(arr&&exp.encaixe?' (mínimo do encaixe)':'')+'</td><td><b>'+_fmtM(entreBlocos)+'</b></td></tr>':'')
     +'</tbody></table>';
   if(BL&&BL.length){
-    h+='<table class="aloc" style="width:auto;margin-top:6px"><thead><tr><th>Bloco</th><th>Comprimento<br><span style="font-weight:400">(ao longo das fileiras)</span></th><th>Largura</th><th>Fileiras × parcelas</th></tr></thead><tbody>';
-    BL.forEach(function(B){ h+='<tr><td><b>'+(exp.delin!=='NONE'?'B'+(B.b+1):'Parcelas')+'</b></td><td>'+_fmtM(B.comp)+'</td><td>'+_fmtM(B.larg)+'</td><td>'+k+' × '+Math.ceil(B.n/k)+'</td></tr>'; });
+    h+='<table class="aloc" style="width:auto;margin-top:6px"><thead><tr><th>'+(nPartes(exp)>1?'Parte':'Bloco')+'</th><th>Comprimento<br><span style="font-weight:400">(ao longo das fileiras)</span></th><th>Largura</th><th>Fileiras × parcelas</th></tr></thead><tbody>';
+    BL.forEach(function(B){ h+='<tr><td><b>'+(nPartes(exp)>1?unidRot(exp,B.u,true):(exp.delin!=='NONE'?'B'+(B.b+1):'Parcelas'))+'</b></td><td>'+_fmtM(B.comp)+'</td><td>'+_fmtM(B.larg)+'</td><td>'+Math.min(k,B.n)+' × '+Math.ceil(B.n/Math.min(k,B.n))+'</td></tr>'; });
     h+='</tbody></table>';
   }
   return h;
@@ -6571,13 +6659,13 @@ function _croquiLocalizacao(exp, BL, TL){
   function ext(q){ x0=Math.min(x0,q[0]); y0=Math.min(y0,q[1]); x1=Math.max(x1,q[0]); y1=Math.max(y1,q[1]); }
   TL.aneis.forEach(function(r){ r.forEach(ext); });
   var rect=BL.map(function(B){ function pt(u,v){ return [B.ux*u+B.vx*v, B.uy*u+B.vy*v]; }
-    var c=[pt(B.u0,B.v0),pt(B.u1,B.v0),pt(B.u1,B.v1),pt(B.u0,B.v1)]; c.forEach(ext); return {b:B.b,c:c,cx:B.cx,cy:B.cy}; });
+    var c=[pt(B.u0,B.v0),pt(B.u1,B.v0),pt(B.u1,B.v1),pt(B.u0,B.v1)]; c.forEach(ext); return {b:B.b,u:B.u,c:c,cx:B.cx,cy:B.cy}; });
   var pad=Math.max(x1-x0,y1-y0)*0.06, W=x1-x0+2*pad, H=y1-y0+2*pad, ox=x0-pad, oy=y0-pad, fs=Math.max(W,H)*0.045;
   function f(n){ return Math.round(n*100)/100; }
   var o=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+f(W)+' '+f(H)+'" style="width:62mm;max-height:80mm;border:1px solid #ccc;background:#fff" font-family="Arial,sans-serif">'];
   TL.aneis.forEach(function(r){ o.push('<polygon points="'+r.map(function(q){ return f(q[0]-ox)+','+f(q[1]-oy); }).join(' ')+'" fill="#3FB950" fill-opacity=".12" stroke="#2d7a3e" stroke-width="'+f(fs*0.12)+'" stroke-dasharray="'+f(fs*0.5)+' '+f(fs*0.3)+'"/>'); });
   rect.forEach(function(R){ o.push('<polygon points="'+R.c.map(function(q){ return f(q[0]-ox)+','+f(q[1]-oy); }).join(' ')+'" fill="#1e4d2b" fill-opacity=".75" stroke="#1e4d2b" stroke-width="'+f(fs*0.08)+'"/>');
-    if(exp.delin!=='NONE') o.push('<text x="'+f(R.cx-ox)+'" y="'+f(R.cy-oy+fs*0.35)+'" font-size="'+f(fs)+'" font-weight="700" fill="#fff" text-anchor="middle">B'+(R.b+1)+'</text>'); });
+    if(exp.delin!=='NONE'||nPartes(exp)>1) o.push('<text x="'+f(R.cx-ox)+'" y="'+f(R.cy-oy+fs*0.35)+'" font-size="'+f(fs)+'" font-weight="700" fill="#fff" text-anchor="middle">'+(nPartes(exp)>1?unidRot(exp,R.u,true):'B'+(R.b+1))+'</text>'); });
   var a=fs*1.6, nx=W-fs*1.2, ny=fs*0.6;
   o.push('<path d="M'+f(nx)+' '+f(ny)+' l'+f(a*0.45)+' '+f(a*1.3)+' l'+f(-a*0.45)+' '+f(-a*0.35)+' l'+f(-a*0.45)+' '+f(a*0.35)+'z" fill="#1e4d2b"/>');
   o.push('</svg>');
@@ -6588,7 +6676,7 @@ function _croquiGeo(exp){
   if(!G||!G.plots||!G.plots.length) return null;
   var k=mPerLng(exp.lat);
   function xy(q){ return [(q.lng-exp.lng)*k, -(q.lat-exp.lat)*MLAT]; }
-  return G.plots.map(function(p){ return {b:p.b,t:p.t,pts:p.ll.map(xy),c:xy(p.ctr)}; });
+  return G.plots.map(function(p){ return {b:p.b,t:p.t,u:p.u,pts:p.ll.map(xy),c:xy(p.ctr)}; });
 }
 function _croquiSVG(exp){
   var P=_croquiGeo(exp); if(!P) return '';
@@ -6609,10 +6697,10 @@ function _croquiSVG(exp){
     var cx=f(p.c[0]-ox), cy=f(p.c[1]-oy);
     o.push('<text x="'+cx+'" y="'+f(cy-fT*0.25)+'" font-size="'+f(fP)+'" font-weight="700" fill="#1f2a44" text-anchor="middle">'+pn+'</text>');
     o.push('<text x="'+cx+'" y="'+f(cy+fT*0.95)+'" font-size="'+f(fT)+'" font-weight="700" fill="#111" text-anchor="middle">T'+(tIdx+1)+'</text>');
-    var B=blc[p.b]=blc[p.b]||{x:0,y:0,n:0}; B.x+=p.c[0]; B.y+=p.c[1]; B.n++;
+    var _uk=(p.u!=null?p.u:p.b), B=blc[_uk]=blc[_uk]||{x:0,y:0,n:0,b:p.b}; B.x+=p.c[0]; B.y+=p.c[1]; B.n++;
   });
-  if(exp.delin!=='NONE') Object.keys(blc).forEach(function(b){ var B=blc[b];
-    o.push('<text x="'+f(B.x/B.n-ox)+'" y="'+f(B.y/B.n-oy+fT)+'" font-size="'+f(fT*2.6)+'" font-weight="700" fill="#1e4d2b" fill-opacity=".55" text-anchor="middle" stroke="#fff" stroke-width="'+f(fT*0.25)+'" paint-order="stroke">B'+(+b+1)+'</text>'); });
+  if(exp.delin!=='NONE'||nPartes(exp)>1) Object.keys(blc).forEach(function(u){ var B=blc[u];
+    o.push('<text x="'+f(B.x/B.n-ox)+'" y="'+f(B.y/B.n-oy+fT)+'" font-size="'+f(fT*2.6)+'" font-weight="700" fill="#1e4d2b" fill-opacity=".55" text-anchor="middle" stroke="#fff" stroke-width="'+f(fT*0.25)+'" paint-order="stroke">'+(nPartes(exp)>1?unidRot(exp,+u,true):'B'+(B.b+1))+'</text>'); });
   // (v57) cotas de cada bloco: comprimento e largura, na borda voltada para fora do conjunto
   var gx=0, gy=0; P.forEach(function(p){ gx+=p.c[0]; gy+=p.c[1]; }); gx/=P.length; gy/=P.length;
   var cor='#c0392b', sw=f(fT*0.08), tk=fT*0.5, off=fT*1.3;
@@ -6800,11 +6888,12 @@ function printCroqui(expList){
       // (v57) uma linha por posição e uma coluna por bloco, para caber na folha
       if(!exp.allocs || exp.allocs.length<nB) randomize(exp);
       var _est=(exp.guia&&exp.guia.estacas)||null;
-      html += '<table class="aloc"><thead><tr><th>Posição</th>';
+      var _temP=nPartes(exp)>1;
+      html += '<table class="aloc"><thead><tr><th>Posição</th>'+(_temP?'<th>Parte</th>':'');
       for(var b=0;b<nB;b++) html += '<th>'+(exp.delin!=='NONE'?'Bloco '+(b+1):'Parcelas')+'</th>';
       html += '</tr></thead><tbody>';
       for(var t=0;t<nT;t++){
-        html += '<tr><td><b>'+(t+1)+'</b></td>';
+        html += '<tr><td><b>'+(t+1)+'</b></td>'+(_temP?'<td><b>P'+(parteDeT(exp,t)+1)+'</b></td>':'');
         for(var b=0;b<nB;b++){
           var tIdx=exp.allocs[b][t], bg=PAL_T[tIdx%PAL_T.length];
           var pn=(_est&&_est[b]&&_est[b][t]!=null)?_est[b][t]:(b*nT+t+1);
@@ -6960,7 +7049,7 @@ function autoSaveLastProject(){
         nFatA:exp.nFatA,nFatB:exp.nFatB,
         fatANames:exp.fatANames,fatBNames:exp.fatBNames,
         seed:exp.seed,
-        trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem
+        trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem,partes:exp.partes
       };}),
       vars: vars,
       coleta: (typeof coletaLoad === 'function' ? coletaLoad() : {})
@@ -6982,7 +7071,7 @@ function autoSaveProject(){
         pLarg:exp.pLarg,pComp:exp.pComp,espTrat:exp.espTrat,espBlocos:exp.espBlocos,
         bloco1Fixed:exp.bloco1Fixed,visible:exp.visible,tratNames:exp.tratNames,allocs:exp.allocs,
         dataSemeadura:exp.dataSemeadura,cultura:exp.cultura,sorteioManual:exp.sorteioManual,
-        nFatA:exp.nFatA,nFatB:exp.nFatB,fatANames:exp.fatANames,fatBNames:exp.fatBNames,seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem};}),
+        nFatA:exp.nFatA,nFatB:exp.nFatB,fatANames:exp.fatANames,fatBNames:exp.fatBNames,seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem,partes:exp.partes};}),
       vars:vars};
     lsSet('agrolayout-autosave', JSON.stringify(proj));
   } catch(e){ console.warn('Auto-save failed:', e.message); }
@@ -6991,7 +7080,7 @@ function autoSaveProject(){
 function saveProject(){
   var proj={version:4,date:new Date().toISOString(),
     e1:areaFeats.map(function(f){return{type:f.type,name:f.name,info:f.info,gj:f.gj,uid:f.uid,cultura:f.cultura||'',obs:f.obs||''};}),
-    exps:exps.map(function(exp){return{id:exp.id,name:exp.name,color:exp.color,lat:exp.lat,lng:exp.lng,angle:exp.angle,delin:exp.delin,nTrat:exp.nTrat,nBlocos:exp.nBlocos,nLinhas:exp.nLinhas,espLinhas:exp.espLinhas,pLarg:exp.pLarg,pComp:exp.pComp,espTrat:exp.espTrat,espBlocos:exp.espBlocos,bloco1Fixed:exp.bloco1Fixed,visible:exp.visible,tratNames:exp.tratNames,allocs:exp.allocs,dataSemeadura:exp.dataSemeadura,cultura:exp.cultura,sorteioManual:exp.sorteioManual,nFatA:exp.nFatA,nFatB:exp.nFatB,fatANames:exp.fatANames,fatBNames:exp.fatBNames,seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem};}),
+    exps:exps.map(function(exp){return{id:exp.id,name:exp.name,color:exp.color,lat:exp.lat,lng:exp.lng,angle:exp.angle,delin:exp.delin,nTrat:exp.nTrat,nBlocos:exp.nBlocos,nLinhas:exp.nLinhas,espLinhas:exp.espLinhas,pLarg:exp.pLarg,pComp:exp.pComp,espTrat:exp.espTrat,espBlocos:exp.espBlocos,bloco1Fixed:exp.bloco1Fixed,visible:exp.visible,tratNames:exp.tratNames,allocs:exp.allocs,dataSemeadura:exp.dataSemeadura,cultura:exp.cultura,sorteioManual:exp.sorteioManual,nFatA:exp.nFatA,nFatB:exp.nFatB,fatANames:exp.fatANames,fatBNames:exp.fatBNames,seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem,partes:exp.partes};}),
     vars:vars,
     coleta:(typeof coletaLoad==='function'?coletaLoad():{})};
   var fileName='agrolayout_'+new Date().toISOString().slice(0,10)+'.json';
@@ -7762,6 +7851,7 @@ function salvarModeloAtual(){
     espTrat:    exp.espTrat,
     espBlocos:  exp.espBlocos,
     bloco1Fixed:exp.bloco1Fixed,
+    partes:     exp.partes ? exp.partes.slice() : null,
     tratNames:  exp.tratNames.slice(),
     cultura:    exp.cultura || ''
   };
@@ -8518,7 +8608,7 @@ function snapshotState(){
         sorteioManual:exp.sorteioManual,
         nFatA:exp.nFatA,nFatB:exp.nFatB,
         fatANames:exp.fatANames,fatBNames:exp.fatBNames,
-        seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem
+        seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem,partes:exp.partes
       }));}),
       vars: JSON.parse(JSON.stringify(vars)),
       nextExpId: nextExpId,
