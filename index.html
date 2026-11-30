@@ -1302,6 +1302,7 @@ body.sol .nav-next{color:#fff!important}
             <select id="v-tipo">
               <option value="uni">Único</option>
               <option value="sub">Sub-amostras</option>
+              <option value="data">Data (fenologia)</option>
             </select>
           </div>
           <input type="number" id="v-sub" value="1" min="1" max="20" placeholder="Nº sub-amostras">
@@ -4813,6 +4814,7 @@ function restoreLastProject(){
 }
 
 function loadProjectData(proj){
+  if(typeof window.eqAplicar==='function') window.eqAplicar(proj);   // (eq v1) antes de desenhar: drawExp já grava o projeto
   if(proj.e1){
     areaFeats.forEach(function(f){MAP.removeLayer(f.layer);});
     areaFeats=[];areaLayers=[];
@@ -5776,6 +5778,7 @@ function renderVars(){
         '<select class="var-tipo" onchange="updVar('+v.id+',\'tipo\',this.value)">'+
           '<option value="uni"'+(v.tipo==='uni'?' selected':'')+'>Único</option>'+
           '<option value="sub"'+(v.tipo==='sub'?' selected':'')+'>Sub-amostras</option>'+
+          '<option value="data"'+(v.tipo==='data'?' selected':'')+'>Data</option>'+
         '</select>'+
         (v.tipo==='sub'?'<input class="var-sub" type="number" value="'+v.sub+'" min="1" max="20" onchange="updVar('+v.id+',\'sub\',parseInt(this.value))" title="Nº sub-amostras">':'')+
       '</div>'+
@@ -5793,7 +5796,7 @@ function addVar(){
   if(!nm){toast('Digite o nome','ty');return;}
   vars.push({id:nextVarId++,name:nm,
     unit:document.getElementById('v-unit').value.trim(),
-    sub:parseInt(document.getElementById('v-sub').value)||1,
+    sub:(document.getElementById('v-tipo').value==='data'?1:(parseInt(document.getElementById('v-sub').value)||1)),
     tipo:document.getElementById('v-tipo').value});
   document.getElementById('v-name').value='';
   document.getElementById('v-unit').value='';
@@ -7054,6 +7057,7 @@ function autoSaveLastProject(){
       vars: vars,
       coleta: (typeof coletaLoad === 'function' ? coletaLoad() : {})
     };
+    if(typeof window.eqExtras==='function') Object.assign(proj, window.eqExtras());   // (eq v1) equipe + manejo
     lsSet('agrolayout-last-project', JSON.stringify(proj));
     _dirtyFlag = true;
     updateSaveIndicator();
@@ -7073,6 +7077,7 @@ function autoSaveProject(){
         dataSemeadura:exp.dataSemeadura,cultura:exp.cultura,sorteioManual:exp.sorteioManual,
         nFatA:exp.nFatA,nFatB:exp.nFatB,fatANames:exp.fatANames,fatBNames:exp.fatBNames,seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem,partes:exp.partes};}),
       vars:vars};
+    if(typeof window.eqExtras==='function') Object.assign(proj, window.eqExtras());
     lsSet('agrolayout-autosave', JSON.stringify(proj));
   } catch(e){ console.warn('Auto-save failed:', e.message); }
 }
@@ -7083,6 +7088,7 @@ function saveProject(){
     exps:exps.map(function(exp){return{id:exp.id,name:exp.name,color:exp.color,lat:exp.lat,lng:exp.lng,angle:exp.angle,delin:exp.delin,nTrat:exp.nTrat,nBlocos:exp.nBlocos,nLinhas:exp.nLinhas,espLinhas:exp.espLinhas,pLarg:exp.pLarg,pComp:exp.pComp,espTrat:exp.espTrat,espBlocos:exp.espBlocos,bloco1Fixed:exp.bloco1Fixed,visible:exp.visible,tratNames:exp.tratNames,allocs:exp.allocs,dataSemeadura:exp.dataSemeadura,cultura:exp.cultura,sorteioManual:exp.sorteioManual,nFatA:exp.nFatA,nFatB:exp.nFatB,fatANames:exp.fatANames,fatBNames:exp.fatBNames,seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem,partes:exp.partes};}),
     vars:vars,
     coleta:(typeof coletaLoad==='function'?coletaLoad():{})};
+  if(typeof window.eqExtras==='function') Object.assign(proj, window.eqExtras());
   var fileName='agrolayout_'+new Date().toISOString().slice(0,10)+'.json';
   // Salva arquivo JSON
   dl(fileName,JSON.stringify(proj,null,2),'application/json');
@@ -7123,6 +7129,9 @@ function loadProjectFromFile(){
     r.onload=function(ev){
       try{
         var proj=JSON.parse(ev.target.result);
+        // (eq v1) pacote de equipe ou contribuição de colaborador
+        if(typeof window.eqRotearArquivo==='function' && window.eqRotearArquivo(proj, e.target.files[0].name)) return;
+        if(typeof window.eqAplicar==='function') window.eqAplicar(proj);   // (eq v1) antes de desenhar: drawExp já grava o projeto
         // Load E1
         if(proj.e1){
           areaFeats.forEach(function(f){MAP.removeLayer(f.layer);});
@@ -7151,6 +7160,8 @@ function loadProjectFromFile(){
           renderExpList();renderExpPanel();
         }
         if(proj.vars){vars=proj.vars;nextVarId=vars.length?Math.max.apply(null,vars.map(function(v){return v.id;}))+1:7;renderVars();}
+        // (eq v1) dados coletados, equipe e manejo também voltam com o arquivo
+        if(proj.coleta){ coletaSave(proj.coleta); exps.forEach(function(x){ drawExp(x); }); }
         // (v57) leva o mapa até o que foi carregado e já salva no aparelho (antes o mapa
         // ficava parado no ponto inicial e parecia que nada tinha sido importado)
         enquadrarProjeto();
@@ -8073,6 +8084,12 @@ function coletaDel(expId, bloco, trat){
   coletaSave(data);
 }
 
+// (eq v1) posição da parcela no bloco (0..nTrat-1) a partir do nº do tratamento sorteado
+function _coletaPos(exp, bloco, trat){
+  var a=exp.allocs&&exp.allocs[bloco-1], p=a?a.indexOf(trat-1):-1;
+  return p>=0 ? p : trat-1;
+}
+
 function abrirColetaModal(exp, bloco, trat, tratNome, color){
   if(!vars.length){
     toast('Adicione variáveis na Etapa 3 antes de coletar dados','ty');
@@ -8110,7 +8127,7 @@ function coletaRender(){
 
   // Nav info
   var totalParc = exp.nTrat * ((exp.nBlocos||1));
-  var parcN     = (bloco-1)*exp.nTrat + trat;
+  var parcN     = (bloco-1)*exp.nTrat + _coletaPos(exp, bloco, trat) + 1;
   document.getElementById('coleta-navinfo').textContent =
     'Parcela ' + parcN + ' de ' + totalParc;
 
@@ -8265,7 +8282,7 @@ function coletaPrev(){
   var exp = getExp(_coletaAtual.expId);
   if(!exp) return;
   var totalParc = exp.nTrat * ((exp.nBlocos||1));
-  var parcN     = (_coletaAtual.bloco-1)*exp.nTrat + _coletaAtual.trat;
+  var parcN     = (_coletaAtual.bloco-1)*exp.nTrat + _coletaPos(exp, _coletaAtual.bloco, _coletaAtual.trat) + 1;
   if(parcN === 1) return;
 
   // Salva automaticamente antes de navegar
@@ -8291,7 +8308,7 @@ function coletaNext(){
   var exp = getExp(_coletaAtual.expId);
   if(!exp) return;
   var totalParc = exp.nTrat * ((exp.nBlocos||1));
-  var parcN     = (_coletaAtual.bloco-1)*exp.nTrat + _coletaAtual.trat;
+  var parcN     = (_coletaAtual.bloco-1)*exp.nTrat + _coletaPos(exp, _coletaAtual.bloco, _coletaAtual.trat) + 1;
   if(parcN === totalParc) return;
 
   coletaSalvar();
@@ -8747,6 +8764,7 @@ window.addEventListener('load',function(){
     var lastProj = localStorage.getItem('agrolayout-last-project');
     if(lastProj) {
       var proj = JSON.parse(lastProj);
+      if(typeof window.eqAplicar==='function') window.eqAplicar(proj);   // (eq v1) antes de desenhar: drawExp já grava o projeto
       // Restaurar área
       if(proj.e1 && proj.e1.length) {
         areaFeats=[]; areaLayers=[];
@@ -9312,7 +9330,7 @@ function importarMapa(){
         var meta=p.agrolayoutMapa||{}; delete p.agrolayoutMapa;
         var nome=meta.nome || f.name.replace(/\.json$/i,'').replace(/^agrolayout_(mapa_)?/,'').replace(/_/g,' ');
         var rec={id:'m'+Date.now(), nome:nome, criado:meta.criado||new Date().toISOString(), atualizado:new Date().toISOString(),
-                 proj:{e1:p.e1||[], exps:p.exps||[], vars:p.vars||[], coleta:p.coleta||{}}};
+                 proj:{e1:p.e1||[], exps:p.exps||[], vars:p.vars||[], coleta:p.coleta||{}, equipe:p.equipe||null, manejo:p.manejo||[]}};
         var rs=resumo(rec.proj); rec.nExps=rs.nExps; rec.nAreas=rs.nAreas; rec.culturas=rs.culturas;
         KV.put('mapas', rec).then(function(){ msg('✓ Mapa importado: '+nome); abrirMapasModal(); });
       }catch(e){ msg('Erro ao ler o arquivo','tr'); }
@@ -10545,6 +10563,8 @@ window.agxSyncNow=syncNow;
 window.agxVisaoGlobal=abrirVisaoGlobal;
 window.agxAnalise=abrirAnaliseModal;
 window.agxBackup=backupCompleto;
+window.agxAbrirMapa=abrirMapa;                                  // (eq v1)
+window.agxNomeMapa=function(){ return curNome; };               // (eq v1)
 window._agx={utmFwd:utmFwd, utmInv:utmInv, crsFromEpsg:crsFromEpsg, hull:hull, pip:pip, shrinkLL:shrinkLL, plotsOf:plotsOf, KV:KV,
              ndviPorParcela:ndviPorParcela, processarCena:processarCena, scriptR:scriptR, textoMetodos:textoMetodos, coletarEnsaios:coletarEnsaios, curId:function(){ return curId; }};
 
@@ -10561,6 +10581,1187 @@ window.addEventListener('load', function(){
 });
 })();
 
+</script>
+<script>
+/* ════════════════════════════════════════════════════════════════
+   AgroLayout — Módulo "Equipe" (eq v1, nov/2026)
+   ────────────────────────────────────────────────────────────────
+   Trabalho em equipe na área experimental, sem servidor:
+   • Pesquisador (coordenador) gera um PACOTE do ensaio para a equipe.
+   • Colaborador abre o pacote (vira um mapa separado, só leitura no
+     croqui) e lança variáveis, manejo e fotos — cada lançamento leva
+     autor, aparelho, data/hora e posição GPS.
+   • Colaborador envia um arquivo de CONTRIBUIÇÃO (WhatsApp, Drive...).
+   • Pesquisador recebe, revisa (novos / iguais / conflitos), aplica e
+     tudo entra no REGISTRO de alterações; cada lote pode ser desfeito.
+   O arquivo do pesquisador nunca é alterado pelo colaborador: a
+   contribuição só carrega lançamentos, nunca área, croqui ou sorteio.
+   Formato dos registros pensado para a etapa 2 (sincronizar no Drive).
+   Depende de: coletaLoad/coletaSave/coletaGet/coletaSet/coletaDel,
+   coletaKey, exps, vars, getExp, drawExp, renderExpPanel,
+   loadProjectData, autoSaveLastProject, toast, XLSX, agx (opcional).
+   ════════════════════════════════════════════════════════════════ */
+(function(){
+'use strict';
+
+/* ───────────── utilidades ───────────── */
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function clone(o){ return o==null ? o : JSON.parse(JSON.stringify(o)); }
+function msg(t, cls, ms){ try{ toast(t, cls, ms); }catch(e){ console.log(t); } }
+function agora(){ return new Date().toISOString(); }
+function hojeISO(){ var d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+function uid(p){ return (p||'x')+Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+function brData(iso){ if(!iso) return ''; var s=String(iso); if(/^\d{4}-\d{2}-\d{2}/.test(s)){ var p=s.slice(0,10).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; } return s; }
+function brDH(iso){ if(!iso) return ''; try{ var d=new Date(iso); return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return iso; } }
+function slug(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w\-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'ensaio'; }
+function carimbo(){ var d=new Date(); function z(n){ return String(n).padStart(2,'0'); } return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes()); }
+
+/* valores: vazio → null; arrays de sub-amostras normalizados */
+function norm(v){
+  if(v==null) return null;
+  if(Array.isArray(v)){
+    var a=v.map(function(x){ return x==null ? '' : String(x).trim(); });
+    while(a.length && a[a.length-1]==='') a.pop();
+    return a.some(function(x){ return x!==''; }) ? a : null;
+  }
+  var s=String(v).trim();
+  return s==='' ? null : s;
+}
+function igual(a,b){ return JSON.stringify(norm(a))===JSON.stringify(norm(b)); }
+function fmtVal(v, k){
+  v=norm(v); if(v==null) return '—';
+  if(Array.isArray(v)){
+    var n=v.map(function(x){ return (typeof numBR==='function')?numBR(x):parseFloat(String(x).replace(',','.')); }).filter(function(x){ return !isNaN(x); });
+    var m=n.length ? n.reduce(function(s,x){ return s+x; },0)/n.length : NaN;
+    return (isNaN(m)?'':'média '+String(m.toFixed(2)).replace('.',',')+' ')+'['+v.filter(function(x){ return x!==''; }).join('; ')+']';
+  }
+  var vr=varDe(k);
+  if(vr && vr.tipo==='data') return brData(v);
+  return v;
+}
+
+/* ───────────── estado ───────────── */
+var EQ=null;          // equipe do projeto aberto (vai junto no arquivo do projeto)
+var MAN=[];           // registros de manejo do projeto aberto
+var _mute=false;      // true enquanto o próprio módulo grava coleta
+var _pos=null;        // última posição GPS {lat,lng,acc,t}
+var NOME_KEY='agrolayout-eq-nome', DISP_KEY='agrolayout-disp';
+
+function isColab(){ return !!(EQ && EQ.papel==='colaborador'); }
+function isCoord(){ return !!(EQ && EQ.papel==='coordenador'); }
+function meuNome(){ try{ return localStorage.getItem(NOME_KEY)||''; }catch(e){ return ''; } }
+function setMeuNome(n){ n=String(n||'').trim(); try{ localStorage.setItem(NOME_KEY, n); }catch(e){} return n; }
+function disp(){
+  var d=null; try{ d=localStorage.getItem(DISP_KEY); }catch(e){}
+  if(!d){ d='d'+Math.random().toString(36).slice(2,10); try{ localStorage.setItem(DISP_KEY,d); }catch(e){} }
+  return d;
+}
+function autorAtual(){ return meuNome() || (EQ&&EQ.coord&&EQ.coord.nome) || 'sem nome'; }
+function salvar(){ try{ window.autoSaveLastProject(); }catch(e){ console.warn('eq salvar', e); } }
+function varDe(k){
+  if(k==='_obs') return {id:'_obs', name:'Observações', unit:'', tipo:'txt'};
+  return (window.vars||[]).find(function(v){ return String(v.id)===String(k); })||null;
+}
+function varNome(k){ var v=varDe(k); return v ? v.name+(v.unit?' ('+v.unit+')':'') : 'variável '+k+' (removida)'; }
+function expDe(id){ try{ return getExp(Number(id)); }catch(e){ return null; } }
+function parcRot(expId,b,t){
+  var e=expDe(expId); if(!e) return 'B'+b+' · T'+t;
+  var nm=(e.tratNames&&e.tratNames[t-1])||('T'+t);
+  var est='';
+  try{
+    var pos=(e.allocs&&e.allocs[b-1]) ? e.allocs[b-1].indexOf(t-1) : -1;
+    if(pos>=0 && e.guia && e.guia.estacas && e.guia.estacas[b-1] && e.guia.estacas[b-1][pos]!=null) est=' · parc. '+e.guia.estacas[b-1][pos];
+  }catch(x){}
+  return (e.delin!=='NONE'?'B'+b+' · ':'')+'T'+t+' '+nm+est;
+}
+
+/* ───────────── GPS (posição no momento do lançamento) ───────────── */
+function pedirPos(){
+  if(!navigator.geolocation) return;
+  try{
+    navigator.geolocation.getCurrentPosition(function(p){
+      _pos={lat:+p.coords.latitude.toFixed(7), lng:+p.coords.longitude.toFixed(7), acc:Math.round(p.coords.accuracy||0), t:Date.now()};
+    }, function(){}, {enableHighAccuracy:true, maximumAge:60000, timeout:10000});
+  }catch(e){}
+}
+function posAtual(){ return (_pos && Date.now()-_pos.t < 5*60000) ? {lat:_pos.lat, lng:_pos.lng, acc:_pos.acc} : null; }
+
+/* ───────────── fotos: IndexedDB (meta leve + imagem separada) ───────────── */
+var _fdb=null;
+function fdb(){
+  if(_fdb) return Promise.resolve(_fdb);
+  if(!window.indexedDB) return Promise.reject(new Error('Este aparelho não tem IndexedDB'));
+  return new Promise(function(res, rej){
+    var r=indexedDB.open('agrolayout-fotos', 1);
+    r.onupgradeneeded=function(){
+      var db=r.result;
+      if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('img'))  db.createObjectStore('img',{keyPath:'id'});
+    };
+    r.onsuccess=function(){ _fdb=r.result; res(_fdb); };
+    r.onerror=function(){ rej(r.error); };
+  });
+}
+function fReq(st, mode, fn){
+  return fdb().then(function(db){ return new Promise(function(res, rej){
+    var tx=db.transaction(st, mode), q=fn(tx.objectStore(st));
+    tx.oncomplete=function(){ res(q && q.result); }; tx.onerror=function(){ rej(tx.error); }; tx.onabort=function(){ rej(tx.error); };
+  }); });
+}
+var FOTOS={
+  put: function(meta, data){
+    return fReq('meta','readwrite',function(s){ return s.put(meta); }).then(function(){
+      return data ? fReq('img','readwrite',function(s){ return s.put({id:meta.id, data:data}); }) : null;
+    });
+  },
+  meta: function(id){ return fReq('meta','readonly',function(s){ return s.get(id); }); },
+  all: function(){ return fReq('meta','readonly',function(s){ return s.getAll(); }).then(function(a){ return a||[]; }); },
+  img: function(id){ return fReq('img','readonly',function(s){ return s.get(id); }).then(function(r){ return r?r.data:null; }); },
+  del: function(id){ return fReq('meta','readwrite',function(s){ return s.delete(id); }).then(function(){ return fReq('img','readwrite',function(s){ return s.delete(id); }); }); },
+  doProjeto: function(){
+    var ids={}; (window.exps||[]).forEach(function(e){ ids[e.id]=1; });
+    var eqId=EQ?EQ.id:null;
+    return FOTOS.all().then(function(a){ return a.filter(function(m){
+      return eqId ? m.eq===eqId : (!m.eq && ids[m.expId] && m.proj===projId());
+    }); });
+  }
+};
+/* projeto sem equipe: fotos ficam ligadas ao mapa atual (agx) */
+function projId(){ try{ return (window._agx && window._agx.curId && window._agx.curId()) || 'local'; }catch(e){ return 'local'; } }
+
+function reduzirImagem(file, max, q){
+  return new Promise(function(res, rej){
+    var url=URL.createObjectURL(file), img=new Image();
+    img.onload=function(){
+      var w=img.naturalWidth, h=img.naturalHeight, s=Math.min(1, max/Math.max(w,h));
+      var c=document.createElement('canvas'); c.width=Math.round(w*s); c.height=Math.round(h*s);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);
+      res({data:c.toDataURL('image/jpeg', q), w:c.width, h:c.height, canvas:c});
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('imagem ilegível')); };
+    img.src=url;
+  });
+}
+function miniatura(canvas){
+  var s=Math.min(1, 220/Math.max(canvas.width, canvas.height));
+  var c=document.createElement('canvas'); c.width=Math.round(canvas.width*s); c.height=Math.round(canvas.height*s);
+  c.getContext('2d').drawImage(canvas,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg', .6);
+}
+
+/* contexto da foto: {expId,b,t} (parcela) ou {expId, manejoId} */
+function anexarFotos(files, ctx){
+  files=[].slice.call(files||[]); if(!files.length) return Promise.resolve(0);
+  pedirPos();
+  var n=0;
+  return files.reduce(function(p, f){
+    return p.then(function(){
+      return reduzirImagem(f, 1600, .72).then(function(r){
+        var meta={id:uid('f'), eq:EQ?EQ.id:null, proj:EQ?null:projId(), expId:ctx.expId, b:ctx.b||null, t:ctx.t||null,
+          manejoId:ctx.manejoId||null, ctx:ctx.manejoId?'manejo':'parcela', ts:agora(), autor:autorAtual(), disp:disp(),
+          gps:posAtual(), leg:ctx.leg||'', w:r.w, h:r.h, thumb:miniatura(r.canvas)};
+        return FOTOS.put(meta, r.data).then(function(){ n++; logFoto('add', meta); });
+      });
+    });
+  }, Promise.resolve()).then(function(){ msg('📷 '+n+' foto(s) anexada(s)'); return n; })
+    .catch(function(e){ msg('Erro ao salvar foto: '+e.message,'tr'); return n; });
+}
+function logFoto(acao, meta){
+  if(!EQ) return;
+  var base={id:uid('e'), tipo:'foto', acao:acao, ts:agora(), autor:autorAtual(), disp:disp(), fotoId:meta.id, expId:meta.expId, b:meta.b, t:meta.t, manejoId:meta.manejoId};
+  if(isColab()){
+    if(acao==='del'){
+      var i=EQ.lanc.findIndex(function(e){ return e.tipo==='foto' && e.fotoId===meta.id && !e.env; });
+      if(i>=0){ EQ.lanc.splice(i,1); salvar(); return; }
+    }
+    base.pv=EQ.pv; EQ.lanc.push(base);
+  } else { base.lote='direto'; EQ.registro.push(base); }
+  salvar();
+}
+
+/* ───────────── registro de mudanças na coleta (gancho) ───────────── */
+function registrarDiff(expId,b,t,ant,novo,via){
+  if(!EQ || _mute) return;
+  var ks={}; Object.keys(ant||{}).forEach(function(k){ ks[k]=1; }); Object.keys(novo||{}).forEach(function(k){ ks[k]=1; });
+  var mudou=false, gps=posAtual(), quem=autorAtual(), d=disp();
+  Object.keys(ks).forEach(function(k){
+    if(k==='_meta') return;
+    var a=norm(ant&&ant[k]), n=norm(novo&&novo[k]);
+    if(igual(a,n)) return;
+    mudou=true;
+    if(isColab()){
+      // compacta: um único lançamento pendente por célula (guarda o valor de partida)
+      var pend=EQ.lanc.find(function(e){ return e.tipo==='coleta' && !e.env && e.expId===expId && e.b===b && e.t===t && String(e.k)===String(k); });
+      if(pend){
+        pend.novo=n; pend.ts=agora(); pend.gps=gps||pend.gps;
+        if(igual(pend.ant, pend.novo)) EQ.lanc.splice(EQ.lanc.indexOf(pend),1);
+      } else {
+        EQ.lanc.push({id:uid('e'), tipo:'coleta', ts:agora(), autor:quem, disp:d, pv:EQ.pv, expId:expId, b:b, t:t, k:String(k), ant:a, novo:n, gps:gps, via:via||'app'});
+      }
+    } else {
+      EQ.registro.push({id:uid('e'), tipo:'coleta', ts:agora(), autor:quem, disp:d, lote:'direto', expId:expId, b:b, t:t, k:String(k), ant:a, novo:n, gps:gps, via:via||'app'});
+    }
+  });
+  if(mudou){ salvar(); updUI(); }
+}
+function instalarGanchosColeta(){
+  if(window._eqColetaHook) return; window._eqColetaHook=true;
+  var oSet=window.coletaSet, oDel=window.coletaDel;
+  window.coletaSet=function(expId,b,t,varData){
+    var ant=clone(coletaGet(expId,b,t));
+    var r=oSet.apply(this, arguments);
+    if(EQ && !_mute){
+      try{ var d=coletaLoad(), k=coletaKey(expId,b,t); if(d[k]&&d[k]._meta){ d[k]._meta.autor=autorAtual(); coletaSave(d); } }catch(e){}
+      registrarDiff(expId,b,t,ant,varData);
+    }
+    return r;
+  };
+  window.coletaDel=function(expId,b,t){
+    var ant=clone(coletaGet(expId,b,t));
+    var r=oDel.apply(this, arguments);
+    if(EQ && !_mute) registrarDiff(expId,b,t,ant,{});
+    return r;
+  };
+}
+
+/* ───────────── integração com o arquivo do projeto ───────────── */
+window.eqExtras=function(){ return {equipe: clone(EQ), manejo: clone(MAN)}; };
+window.eqAplicar=function(proj){
+  if(!proj) return;
+  // estados parciais (ex.: desfazer) não trazem coleta/equipe: mantém o que está aberto
+  if(proj.coleta===undefined && !('equipe' in proj) && !('manejo' in proj)) return;
+  EQ = proj.equipe ? clone(proj.equipe) : null;
+  if(EQ){
+    EQ.lotes=EQ.lotes||[]; EQ.registro=EQ.registro||[]; EQ.recebidos=EQ.recebidos||{};
+    EQ.lanc=EQ.lanc||[]; EQ.envios=EQ.envios||[]; EQ.coord=EQ.coord||{nome:''};
+  }
+  MAN = Array.isArray(proj.manejo) ? clone(proj.manejo) : [];
+  aplicarModo();
+};
+/* 📂 Carregar: reconhece pacote de equipe e arquivo de contribuição */
+window.eqRotearArquivo=function(obj, nome){
+  if(!obj) return false;
+  if(obj.formato==='agrolayout-pacote-equipe'){ abrirPacote(obj); return true; }
+  if(obj.formato==='agrolayout-contribuicao'){ receberObjs([{obj:obj, nome:nome||'contribuição'}]); return true; }
+  return false;
+};
+
+/* ───────────── modo colaborador: croqui travado ───────────── */
+var BLOQ=['startTool','addExp','deleteExp','duplicateExp','novoSorteio','doRandomize','setSemente','onField','onFieldN','onFieldF',
+  'onAngle','onExpName','onTratName','addVar','updVar','delVar','deleteArea','saveArea','editArea','importGJ','blMover','blGirar',
+  'trMover','trGirar','trJuntar','trTirarCarreador','trArranjo','encaixarNoTalhao','ordemAplicar','importarGuia','abrirSorteioModal',
+  'aplicarSorteioManual','limparSorteioManual','onFatA','onFatB','abrirFatNomes','aplicarFatNomes','onPartesN','onPartesTam',
+  'undo','usarModelo','toggleB1','_blArrastar','_trArrastar'];
+var _avisoT=0;
+function avisoBloq(){
+  if(Date.now()-_avisoT>2500){ _avisoT=Date.now(); msg('🔒 Modo colaborador: área, croqui e variáveis são do pesquisador. Você lança dados, manejo e fotos.','ty',4000); }
+  setTimeout(function(){ try{ renderExpPanel(); renderVars(); }catch(e){} }, 0);
+}
+function instalarBloqueios(){
+  if(window._eqBloq) return; window._eqBloq=true;
+  BLOQ.forEach(function(fn){
+    var o=window[fn]; if(typeof o!=='function') return;
+    window[fn]=function(){ if(isColab()){ avisoBloq(); return; } return o.apply(this, arguments); };
+  });
+  var oAdd=window.addMarker;
+  if(typeof oAdd==='function') window.addMarker=function(exp){
+    var r=oAdd.apply(this, arguments);
+    try{ if(isColab() && exp.marker && exp.marker.dragging) exp.marker.dragging.disable(); }catch(e){}
+    return r;
+  };
+}
+function aplicarModo(){
+  document.body.classList.toggle('eq-colab', isColab());
+  (window.exps||[]).forEach(function(e){
+    try{ if(e.marker && e.marker.dragging){ if(isColab()) e.marker.dragging.disable(); else e.marker.dragging.enable(); } }catch(x){}
+  });
+  if(EQ) pedirPos();
+  updUI();
+}
+
+/* ───────────── interface: botão, faixa, estilos ───────────── */
+function injectCSS(){
+  if($('eq-css')) return;
+  var css=[
+  '#eq-btn{position:relative}',
+  '#eq-btn i{position:absolute;top:-4px;right:-4px;min-width:14px;height:14px;border-radius:7px;background:var(--yel);color:#07090a;font-size:9px;font-style:normal;font-weight:700;line-height:14px;padding:0 3px;display:none}',
+  '#eq-btn.on{border-color:var(--grn)}',
+  '#eq-banner{display:none;align-items:center;gap:8px;font-size:10.5px;color:var(--yel);background:rgba(227,179,65,.10);border:1px solid rgba(227,179,65,.35);border-radius:6px;padding:4px 8px;line-height:1.4}',
+  '#eq-banner span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '#eq-banner button{background:var(--yel);color:#07090a;border:none;border-radius:4px;font-size:10.5px;font-weight:700;padding:4px 8px;cursor:pointer;white-space:nowrap;font-family:inherit}',
+  'body.eq-colab #eq-banner{display:flex}',
+  'body.eq-colab #p1 input,body.eq-colab #p1 select,body.eq-colab #exp-panel input,body.eq-colab #exp-panel select,body.eq-colab #p3 .add-form,body.eq-colab #var-list{pointer-events:none;opacity:.55}',
+  '.eq-sec{margin-top:10px;padding:8px 10px;border:1px solid rgba(100,181,246,.3);background:rgba(100,181,246,.06);border-radius:6px}',
+  '.eq-sec .ep-sec-title{color:#64b5f6}',
+  '.eq-row{display:flex;gap:6px;flex-wrap:wrap}',
+  '.eq-row>button{flex:1}',
+  '.eq-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
+  '.eq-thumbs img{width:64px;height:64px;object-fit:cover;border-radius:5px;border:1px solid var(--bord);cursor:pointer}',
+  '.eq-mini{background:var(--card);border:1px solid var(--bord);color:var(--txt);font-size:11px;padding:6px 9px;border-radius:5px;cursor:pointer;font-family:inherit}',
+  '.eq-hist{font-size:10px;color:var(--mut);margin-top:6px;line-height:1.55}',
+  '.eq-hist b{color:var(--txt);font-weight:600}',
+  '.eq-tag{display:inline-block;font-size:9.5px;padding:1px 6px;border-radius:8px;border:1px solid var(--bord);color:var(--mut);margin-left:4px}',
+  '.eq-tag.ok{color:var(--grn);border-color:var(--grn)}.eq-tag.cf{color:var(--red);border-color:var(--red)}.eq-tag.pd{color:var(--yel);border-color:var(--yel)}',
+  '.eq-cf{border-color:var(--red)!important}',
+  '.eq-opt{display:flex;gap:6px;align-items:flex-start;margin:3px 0;cursor:pointer;line-height:1.4}',
+  '.eq-opt input{margin-top:2px;accent-color:var(--grn)}',
+  '.eq-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}',
+  '.eq-grid .agx-inp,.eq-full{width:100%;box-sizing:border-box}',
+  '.eq-foto-full{max-width:100%;max-height:60vh;display:block;margin:0 auto;border-radius:6px}'
+  ].join('\n');
+  var st=document.createElement('style'); st.id='eq-css'; st.textContent=css; document.head.appendChild(st);
+}
+function injectUI(){
+  var sol=$('sol-btn');
+  if(sol && !$('eq-btn')){
+    var b=document.createElement('button'); b.id='eq-btn'; b.className='icon-btn'; b.title='Equipe: colaboradores, manejo e fotos';
+    b.innerHTML='👥<i></i>'; b.onclick=function(){ abrirEquipe(); };
+    sol.parentNode.insertBefore(b, sol);
+  }
+  var hd=document.querySelector('.header');
+  if(hd && !$('eq-banner')){
+    var d=document.createElement('div'); d.id='eq-banner';
+    d.innerHTML='<span id="eq-banner-txt"></span><button id="eq-banner-btn">📤 Enviar</button>';
+    hd.appendChild(d);
+    $('eq-banner-btn').onclick=function(){ enviarContribuicao(false); };
+    $('eq-banner-txt').onclick=function(){ abrirEquipe(); };
+  }
+}
+function pendentes(){ return isColab() ? EQ.lanc.filter(function(e){ return !e.env; }).length : 0; }
+function updUI(){
+  var b=$('eq-btn'); if(b){
+    b.classList.toggle('on', !!EQ);
+    var i=b.querySelector('i'), n=pendentes();
+    if(i){ i.textContent=n>99?'99+':n; i.style.display=n?'block':'none'; }
+  }
+  var t=$('eq-banner-txt');
+  if(t && isColab()){
+    var n2=pendentes();
+    t.textContent='🔒 Colaborador · '+(EQ.nome||'ensaio')+' · '+(meuNome()||'defina seu nome')+(n2?' · '+n2+' lançamento(s) a enviar':' · tudo enviado');
+    var bb=$('eq-banner-btn'); if(bb) bb.textContent=n2?'📤 Enviar ('+n2+')':'📤 Enviar';
+  }
+}
+
+/* ───────────── compartilhar / baixar arquivo ───────────── */
+function blobB64(blob){
+  return new Promise(function(res, rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result).split(',')[1]); }; r.onerror=function(){ rej(r.error); }; r.readAsDataURL(blob); });
+}
+function baixar(nome, blob){
+  var url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url; a.download=nome; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+}
+/* resolve 'compartilhado' | 'baixado' | 'cancelado' */
+function compartilhar(nome, blob, titulo){
+  var C=window.Capacitor, P=C&&C.Plugins;
+  var nativo=!!(C && (typeof C.isNativePlatform!=='function' || C.isNativePlatform()) && P && P.Filesystem && P.Share);
+  if(nativo){
+    return blobB64(blob).then(function(b64){
+      return P.Filesystem.writeFile({path:nome, data:b64, directory:'CACHE'});
+    }).then(function(w){
+      return P.Share.share({title:titulo||nome, files:[w.uri], dialogTitle:titulo||'Enviar arquivo'});
+    }).then(function(){ return 'compartilhado'; })
+      .catch(function(e){ if(/cancel/i.test(String(e&&e.message))) return 'cancelado'; baixar(nome, blob); return 'baixado'; });
+  }
+  try{
+    var file=new File([blob], nome, {type:blob.type||'application/json'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      return navigator.share({files:[file], title:titulo||nome}).then(function(){ return 'compartilhado'; })
+        .catch(function(e){ if(e && e.name==='AbortError') return 'cancelado'; baixar(nome, blob); return 'baixado'; });
+    }
+  }catch(e){}
+  baixar(nome, blob);
+  return Promise.resolve('baixado');
+}
+function salvarXLSX(wb, nome){
+  var out=XLSX.write(wb, {bookType:'xlsx', type:'array'});
+  baixar(nome, new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+function escolherArquivos(accept, multiplo){
+  return new Promise(function(res){
+    var inp=document.createElement('input'); inp.type='file'; inp.accept=accept; if(multiplo) inp.multiple=true;
+    inp.onchange=function(){ res([].slice.call(inp.files||[])); };
+    inp.click();
+  });
+}
+function lerJSON(file){
+  return new Promise(function(res){
+    var r=new FileReader();
+    r.onload=function(){ try{ res({obj:JSON.parse(r.result), nome:file.name}); }catch(e){ res({erro:'não é um arquivo JSON válido', nome:file.name}); } };
+    r.onerror=function(){ res({erro:'não foi possível ler', nome:file.name}); };
+    r.readAsText(file);
+  });
+}
+
+/* ───────────── janela principal "Equipe" ───────────── */
+function modal(id, titulo, corpo){
+  var bg=$(id);
+  if(!bg){
+    bg=document.createElement('div'); bg.className='agx-bg'; bg.id=id; bg.style.zIndex='6100';
+    bg.addEventListener('click', function(e){ if(e.target===bg) bg.classList.remove('on'); });
+  }
+  document.body.appendChild(bg);   // sempre por cima das outras janelas
+  bg.innerHTML='<div class="agx-box"><div class="agx-hd"><b>'+titulo+'</b><button class="agx-x" data-close="1">✕</button></div>'+corpo+'</div>';
+  bg.querySelector('[data-close]').onclick=function(){ bg.classList.remove('on'); };
+  bg.classList.add('on');
+  return bg;
+}
+function fechar(id){ var m=$(id); if(m) m.classList.remove('on'); }
+
+var _pacotePendente=null;
+function abrirEquipe(){
+  var h='';
+  h+='<div class="agx-sec"><div class="agx-ttl">Seu nome neste aparelho</div>'+
+     '<div class="agx-row"><input class="agx-inp" id="eq-nome" style="flex:1" placeholder="Ex.: João (bolsista)" value="'+esc(meuNome())+'">'+
+     '<button class="agx-btn" id="eq-nome-ok">Salvar</button></div>'+
+     '<div class="agx-note">Vai junto em cada lançamento, foto e registro de manejo.</div></div>';
+
+  if(!EQ){
+    h+='<div class="agx-sec"><div class="agx-ttl">Sou o pesquisador deste projeto</div>'+
+       '<div class="agx-note" style="margin:0 0 8px">Ative para gerar o pacote da equipe. O croqui continua só seu; os colaboradores apenas lançam dados, manejo e fotos.</div>'+
+       '<div class="agx-row"><input class="agx-inp" id="eq-proj-nome" style="flex:1" placeholder="Nome do trabalho (ex.: Área experimental SETREM — Verão 26/27)" value="'+esc(nomeSugerido())+'"></div>'+
+       '<button class="agx-btn pri" id="eq-ativar">👥 Ativar trabalho em equipe</button></div>';
+    h+='<div class="agx-sec"><div class="agx-ttl">Sou colaborador</div>'+
+       '<div class="agx-note" style="margin:0 0 8px">Abra o pacote (<b>equipe_….json</b>) que o pesquisador enviou. Ele abre como um mapa separado e não mexe nos seus projetos.</div>'+
+       '<button class="agx-btn pri" id="eq-abrir-pac">📥 Abrir pacote do pesquisador</button></div>';
+  } else if(isCoord()){
+    var nL=EQ.lotes.filter(function(l){ return l.status!=='desfeito'; }).length;
+    h+='<div class="agx-sec"><div class="agx-ttl">Equipe ativa — você é o pesquisador</div>'+
+       '<div class="agx-card cur"><div class="agx-nm">'+esc(EQ.nome)+'</div><div class="agx-sub">Pacote versão '+(EQ.versao||0)+' · '+nL+' lote(s) recebido(s) · '+EQ.registro.length+' registro(s) no histórico</div></div>'+
+       '<div class="eq-row" style="margin-top:6px"><button class="agx-btn pri" id="eq-pacote">📦 Enviar pacote à equipe</button>'+
+       '<button class="agx-btn pri" id="eq-receber">📥 Receber contribuições</button></div>'+
+       '<div class="agx-note">Gere um novo pacote sempre que mudar o croqui ou as variáveis, ou para a equipe ver os dados já reunidos.</div></div>';
+    h+='<div class="agx-sec"><div class="agx-ttl">Lotes recebidos</div>'+lotesHTML()+'</div>';
+    h+='<div class="agx-sec"><div class="eq-row"><button class="agx-btn" id="eq-hist">🕓 Histórico de alterações</button>'+
+       '<button class="agx-btn" id="eq-hist-xlsx">📊 Histórico (.xlsx)</button></div></div>';
+    h+='<div class="agx-sec"><button class="agx-btn dan" id="eq-desativar">Desativar equipe neste projeto</button>'+
+       '<div class="agx-note">O histórico é guardado no arquivo do projeto. Desativar não apaga dados coletados.</div></div>';
+  } else {
+    var pend=pendentes(), env=EQ.envios||[];
+    h+='<div class="agx-sec"><div class="agx-ttl">Você é colaborador</div>'+
+       '<div class="agx-card cur"><div class="agx-nm">'+esc(EQ.nome)+'</div><div class="agx-sub">Pesquisador: '+esc((EQ.coord&&EQ.coord.nome)||'—')+' · pacote versão '+(EQ.pv||EQ.versao||0)+'</div></div>'+
+       '<div class="agx-note">Toque numa parcela no mapa para lançar variáveis e fotos. Use <b>🚜 Manejo</b> no painel do experimento para registrar operações.</div>'+
+       '<div class="eq-row" style="margin-top:8px"><button class="agx-btn pri" id="eq-enviar">📤 Enviar minhas coletas'+(pend?' ('+pend+')':'')+'</button></div>'+
+       '<div class="agx-note">'+(pend?'<b>'+pend+'</b> lançamento(s) ainda não enviado(s).':'Nada pendente.')+
+       (env.length?' Último envio: '+brDH(env[env.length-1].ts)+'.':'')+'</div>'+
+       '<div class="eq-row" style="margin-top:6px"><button class="agx-btn" id="eq-reenviar">Reenviar tudo</button>'+
+       '<button class="agx-btn" id="eq-atualizar">📥 Abrir pacote atualizado</button></div>'+
+       '<div class="agx-note">Reenviar tudo é seguro: o pesquisador ignora o que já recebeu.</div></div>';
+    h+='<div class="agx-sec"><div class="agx-ttl">Meus lançamentos ainda não enviados</div>'+lancPendHTML()+'</div>';
+  }
+  var bg=modal('eq-modal','👥 Equipe', h);
+  $('eq-nome-ok').onclick=function(){ setMeuNome($('eq-nome').value); msg('✓ Nome salvo'); updUI(); if(_pacotePendente){ var p=_pacotePendente; _pacotePendente=null; abrirPacote(p); } };
+  if($('eq-ativar')) $('eq-ativar').onclick=ativarEquipe;
+  if($('eq-abrir-pac')) $('eq-abrir-pac').onclick=escolherPacote;
+  if($('eq-pacote')) $('eq-pacote').onclick=gerarPacote;
+  if($('eq-receber')) $('eq-receber').onclick=function(){ escolherArquivos('.json,application/json', true).then(function(fs){ return Promise.all(fs.map(lerJSON)); }).then(function(arr){ if(arr.length) receberObjs(arr); }); };
+  if($('eq-hist')) $('eq-hist').onclick=function(){ abrirHistorico(); };
+  if($('eq-hist-xlsx')) $('eq-hist-xlsx').onclick=exportarHistoricoXLSX;
+  if($('eq-desativar')) $('eq-desativar').onclick=function(){
+    if(!confirm('Desativar o trabalho em equipe neste projeto? Os dados coletados ficam; o histórico deixa de ser registrado.')) return;
+    EQ=null; salvar(); aplicarModo(); fechar('eq-modal'); msg('Equipe desativada');
+  };
+  if($('eq-enviar')) $('eq-enviar').onclick=function(){ enviarContribuicao(false); };
+  if($('eq-reenviar')) $('eq-reenviar').onclick=function(){ enviarContribuicao(true); };
+  if($('eq-atualizar')) $('eq-atualizar').onclick=escolherPacote;
+  bg.querySelectorAll('[data-desfaz]').forEach(function(b){ b.onclick=function(){ desfazerLote(b.getAttribute('data-desfaz')); }; });
+  bg.querySelectorAll('[data-vlote]').forEach(function(b){ b.onclick=function(){ abrirHistorico(b.getAttribute('data-vlote')); }; });
+}
+function nomeSugerido(){
+  try{ if(typeof window.agxNomeMapa==='function' && window.agxNomeMapa()) return window.agxNomeMapa(); }catch(e){}
+  var e=(window.exps||[])[0]; return e ? e.name : '';
+}
+function lotesHTML(){
+  if(!EQ.lotes.length) return '<div class="agx-note" style="margin:0">Nenhuma contribuição recebida ainda.</div>';
+  return EQ.lotes.slice().reverse().map(function(l){
+    var st=l.status==='desfeito' ? '<span class="eq-tag">desfeito</span>' : '<span class="eq-tag ok">aplicado</span>';
+    return '<div class="agx-card"><div class="agx-nm">'+esc((l.autores||[]).join(', ')||'—')+st+'</div>'+
+      '<div class="agx-sub">'+brDH(l.recebido)+' · '+l.n.aplic+' valor(es) aplicado(s), '+l.n.manejo+' manejo, '+l.n.fotos+' foto(s)'+
+      (l.n.recus?' · '+l.n.recus+' recusado(s)':'')+(l.n.igual?' · '+l.n.igual+' já iguais':'')+
+      (l.status==='desfeito'?'<br>Desfeito em '+brDH(l.desfeito)+(l.naoDesfeitos?' ('+l.naoDesfeitos+' valor(es) já alterado(s) depois, mantido(s))':''):'')+'</div>'+
+      '<div class="agx-row" style="margin:6px 0 0"><button class="agx-btn" data-vlote="'+l.id+'">Ver alterações</button>'+
+      (l.status!=='desfeito'?'<button class="agx-btn dan" data-desfaz="'+l.id+'">↶ Desfazer este lote</button>':'')+'</div></div>';
+  }).join('');
+}
+function lancPendHTML(){
+  var p=EQ.lanc.filter(function(e){ return !e.env; });
+  if(!p.length) return '<div class="agx-note" style="margin:0">Nada pendente.</div>';
+  var rows=p.slice(-60).reverse().map(function(e){
+    var e2=expDe(e.expId), en=e2?e2.name:'Exp '+e.expId;
+    var o = e.tipo==='coleta' ? esc(varNome(e.k))+': '+esc(fmtVal(e.ant,e.k))+' → <b>'+esc(fmtVal(e.novo,e.k))+'</b>'
+          : e.tipo==='manejo' ? '🚜 '+esc((e.acao==='del'?'remover ':'')+(e.rec&&e.rec.op||''))+' '+esc(brData(e.rec&&e.rec.data))
+          : '📷 foto';
+    return '<tr><td>'+brDH(e.ts)+'</td><td>'+esc(en)+(e.b?'<br>'+esc(parcRot(e.expId,e.b,e.t)):'')+'</td><td>'+o+'</td></tr>';
+  }).join('');
+  return '<table class="agx-tbl"><tr><th>Quando</th><th>Onde</th><th>O quê</th></tr>'+rows+'</table>'+(p.length>60?'<div class="agx-note">… e mais '+(p.length-60)+'.</div>':'');
+}
+
+/* ───────────── pesquisador: ativar e gerar pacote ───────────── */
+function ativarEquipe(){
+  var nm=meuNome() || setMeuNome(($('eq-nome')&&$('eq-nome').value)||'');
+  if(!nm){ msg('Digite e salve seu nome primeiro','ty'); return; }
+  if(!(window.exps||[]).length){ msg('Crie os experimentos antes de ativar a equipe','ty'); return; }
+  var nome=(($('eq-proj-nome')&&$('eq-proj-nome').value)||'').trim() || nomeSugerido() || 'Ensaios';
+  EQ={id:uid('eq'), nome:nome, criado:agora(), coord:{nome:nm, disp:disp()}, versao:0, papel:'coordenador',
+      lotes:[], registro:[], recebidos:{}, lanc:[], envios:[]};
+  // fotos já tiradas neste projeto passam a pertencer à equipe
+  FOTOS.all().then(function(a){
+    var pid=projId();
+    return Promise.all(a.filter(function(m){ return !m.eq && m.proj===pid; }).map(function(m){ m.eq=EQ.id; return FOTOS.put(m); }));
+  }).catch(function(){});
+  salvar(); aplicarModo(); abrirEquipe();
+  msg('✓ Equipe ativada. Agora envie o pacote para os colaboradores.',null,4500);
+}
+function projetoAtual(){
+  salvar();
+  var p=null; try{ p=JSON.parse(localStorage.getItem('agrolayout-last-project')||'null'); }catch(e){}
+  if(!p) p={e1:[], exps:[], vars:window.vars||[]};
+  p.coleta=coletaLoad(); p.manejo=clone(MAN);
+  return p;
+}
+function gerarPacote(){
+  if(!isCoord()) return;
+  EQ.versao=(EQ.versao||0)+1; salvar();
+  var p=projetoAtual();
+  var eqPub={id:EQ.id, nome:EQ.nome, criado:EQ.criado, coord:{nome:EQ.coord.nome}, versao:EQ.versao, papel:'colaborador'};
+  var pkg={formato:'agrolayout-pacote-equipe', v:1, gerado:agora(), app:'AgroLayout',
+    proj:{version:4, e1:p.e1||[], exps:p.exps||[], vars:p.vars||[], coleta:p.coleta||{}, manejo:p.manejo||[], equipe:eqPub}};
+  var nome='equipe_'+slug(EQ.nome)+'_v'+EQ.versao+'.json';
+  var blob=new Blob([JSON.stringify(pkg)], {type:'application/json'});
+  compartilhar(nome, blob, 'Pacote da equipe — '+EQ.nome).then(function(st){
+    if(st==='cancelado'){ msg('Envio cancelado','ty'); return; }
+    msg(st==='baixado' ? '✓ Pacote salvo: '+nome+' — envie este arquivo à equipe' : '✓ Pacote enviado ('+nome+')', null, 5000);
+  });
+}
+
+/* ───────────── colaborador: abrir pacote ───────────── */
+function escolherPacote(){
+  escolherArquivos('.json,application/json', false).then(function(fs){
+    if(!fs.length) return; return lerJSON(fs[0]);
+  }).then(function(r){
+    if(!r) return;
+    if(r.erro){ msg(r.nome+': '+r.erro,'tr'); return; }
+    if(r.obj.formato!=='agrolayout-pacote-equipe'){ msg('Este arquivo não é um pacote de equipe do AgroLayout','tr'); return; }
+    abrirPacote(r.obj);
+  });
+}
+function abrirPacote(pkg){
+  var proj=pkg && pkg.proj;
+  if(!proj || !proj.equipe || !proj.equipe.id){ msg('Pacote inválido','tr'); return; }
+  if(!meuNome()){
+    _pacotePendente=pkg; abrirEquipe();
+    setTimeout(function(){ var i=$('eq-nome'); if(i) i.focus(); }, 50);
+    msg('Digite seu nome e toque em Salvar para abrir o pacote','ty',5000);
+    return;
+  }
+  if(EQ && EQ.id===proj.equipe.id && isCoord()){
+    if(!confirm('Este é o pacote da sua própria equipe (você é o pesquisador). Abrir mesmo assim como colaborador, num mapa separado?')) return;
+  }
+  var novo=clone(proj);
+  novo.equipe.papel='colaborador'; novo.equipe.pv=proj.equipe.versao||0;
+  novo.equipe.lanc=[]; novo.equipe.envios=[];
+  var KV=window._agx && window._agx.KV;
+  var achar = KV ? KV.all('mapas').then(function(all){
+      return all.find(function(m){ return m.proj && m.proj.equipe && m.proj.equipe.id===proj.equipe.id && m.proj.equipe.papel==='colaborador'; })||null;
+    }) : Promise.resolve(null);
+  achar.then(function(rec){
+    // pacote já aberto antes neste aparelho? pega o estado mais recente (pode ser o mapa aberto agora)
+    var anterior = null;
+    if(isColab() && EQ.id===proj.equipe.id) anterior=projetoAtual();
+    else if(rec) anterior=rec.proj;
+    if(anterior && anterior.equipe){
+      var ea=anterior.equipe;
+      if((ea.pv||0) > novo.equipe.pv && !confirm('Este pacote (v'+novo.equipe.pv+') é mais antigo que o que você já tem (v'+ea.pv+'). Abrir mesmo assim?')) return;
+      novo.equipe.lanc=ea.lanc||[]; novo.equipe.envios=ea.envios||[];
+      // reaplica o que ainda não foi enviado por cima dos dados novos do pesquisador
+      novo.coleta=novo.coleta||{}; novo.manejo=novo.manejo||[];
+      novo.equipe.lanc.filter(function(e){ return !e.env; }).forEach(function(e){
+        if(e.tipo==='coleta'){
+          var k=coletaKey(e.expId,e.b,e.t), o=novo.coleta[k]||{};
+          if(e.novo==null) delete o[e.k]; else o[e.k]=e.novo;
+          o._meta={ts:e.ts, autor:e.autor}; novo.coleta[k]=o;
+        } else if(e.tipo==='manejo' && e.acao==='add' && !novo.manejo.some(function(m){ return m.id===e.rec.id; })) novo.manejo.push(clone(e.rec));
+      });
+    }
+    var nomeMapa='👥 '+proj.equipe.nome;
+    if(KV && typeof window.agxAbrirMapa==='function'){
+      var cur = window._agx.curId && window._agx.curId();
+      if(rec && rec.id===cur){ carregarAqui(novo); return; }
+      var r2=rec || {id:'m'+Date.now(), nome:nomeMapa, criado:agora()};
+      r2.proj=novo; r2.atualizado=agora(); r2.nExps=(novo.exps||[]).length; r2.nAreas=(novo.e1||[]).length;
+      r2.culturas=Object.keys((novo.exps||[]).reduce(function(o,e){ if(e.cultura) o[e.cultura]=1; return o; },{}));
+      return KV.put('mapas', r2).then(function(){ return window.agxAbrirMapa(r2.id); }).then(function(){
+        fechar('eq-modal'); msg('✓ Pacote aberto: '+proj.equipe.nome+' (v'+novo.equipe.pv+'). Toque numa parcela para lançar dados.', null, 6000);
+      });
+    }
+    if(!confirm('Abrir o pacote substituindo o projeto aberto neste aparelho?')) return;
+    carregarAqui(novo);
+  });
+}
+function carregarAqui(proj){
+  try{ loadProjectData(proj); }catch(e){ console.error(e); msg('Erro ao abrir o pacote','tr'); return; }
+  try{ coletaSave(proj.coleta||{}); (window.exps||[]).forEach(function(e){ drawExp(e); }); }catch(e){}
+  salvar(); fechar('eq-modal');
+  msg('✓ Pacote aberto: '+proj.equipe.nome+' (v'+(proj.equipe.pv||0)+')', null, 5000);
+}
+
+/* ───────────── colaborador: enviar contribuição ───────────── */
+function enviarContribuicao(tudo){
+  if(!isColab()){ msg('Abra o pacote do pesquisador primeiro','ty'); return; }
+  if(!meuNome()){ abrirEquipe(); msg('Digite e salve seu nome antes de enviar','ty'); return; }
+  var lista=EQ.lanc.filter(function(e){ return tudo || !e.env; });
+  if(!lista.length){ msg('Nada novo para enviar','ty'); return; }
+  var envId=uid('s');
+  var idsFoto=lista.filter(function(e){ return e.tipo==='foto' && e.acao==='add'; }).map(function(e){ return e.fotoId; });
+  Promise.all(idsFoto.map(function(id){
+    return Promise.all([FOTOS.meta(id), FOTOS.img(id)]).then(function(r){ return r[0] ? {meta:r[0], data:r[1]} : null; }).catch(function(){ return null; });
+  })).then(function(fotos){
+    var fs={}; fotos.forEach(function(f){ if(f) fs[f.meta.id]=f; });
+    var out={formato:'agrolayout-contribuicao', v:1, app:'AgroLayout', gerado:agora(), envio:envId,
+      equipe:{id:EQ.id, nome:EQ.nome}, pv:EQ.pv||0, autor:meuNome(), disp:disp(), lanc:lista, fotos:fs};
+    var nome='contrib_'+slug(EQ.nome)+'_'+slug(meuNome())+'_'+carimbo()+'.json';
+    var blob=new Blob([JSON.stringify(out)], {type:'application/json'});
+    return compartilhar(nome, blob, 'Coletas de '+meuNome()+' — '+EQ.nome).then(function(st){
+      if(st==='cancelado'){ msg('Envio cancelado — nada foi marcado como enviado','ty'); return; }
+      lista.forEach(function(e){ if(!e.env) e.env=envId; });
+      EQ.envios.push({id:envId, ts:agora(), n:lista.length, arquivo:nome, como:st});
+      salvar(); updUI();
+      if($('eq-modal') && $('eq-modal').classList.contains('on')) abrirEquipe();
+      msg(st==='baixado' ? '✓ Arquivo salvo: '+nome+' — mande-o ao pesquisador (WhatsApp, e-mail, Drive)' : '✓ '+lista.length+' lançamento(s) enviado(s)', null, 6000);
+    });
+  }).catch(function(e){ msg('Erro ao preparar o envio: '+e.message,'tr'); });
+}
+
+/* ───────────── pesquisador: receber e revisar contribuições ───────────── */
+var _rev=null;
+function receberObjs(arr){
+  if(!isCoord()){
+    msg(EQ ? 'Só o pesquisador recebe contribuições' : 'Ative a equipe neste projeto (👥) antes de receber contribuições','ty',5000);
+    return;
+  }
+  var erros=[], entradas=[], fotos={}, autores={}, arquivos=[];
+  arr.forEach(function(r){
+    if(r.erro){ erros.push(r.nome+': '+r.erro); return; }
+    var o=r.obj;
+    if(!o || o.formato!=='agrolayout-contribuicao'){ erros.push(r.nome+': não é um arquivo de contribuição'); return; }
+    if(!o.equipe || o.equipe.id!==EQ.id){ erros.push(r.nome+': é de outra equipe ('+((o.equipe&&o.equipe.nome)||'?')+')'); return; }
+    arquivos.push(r.nome); if(o.autor) autores[o.autor]=1;
+    (o.lanc||[]).forEach(function(e){ if(!EQ.recebidos[e.id] && !entradas.some(function(x){ return x.id===e.id; })) entradas.push(e); });
+    Object.keys(o.fotos||{}).forEach(function(id){ fotos[id]=o.fotos[id]; });
+  });
+  if(erros.length) msg('⚠ '+erros.join(' · '),'tr',7000);
+  if(!arquivos.length) return;
+  _rev=montarRevisao(entradas, fotos);
+  _rev.autores=Object.keys(autores); _rev.arquivos=arquivos;
+  renderRevisao();
+}
+function montarRevisao(ent, fotos){
+  var cel={}, itens=[], ign=[];
+  ent.sort(function(a,b){ return String(a.ts).localeCompare(String(b.ts)); });
+  ent.forEach(function(e){
+    if(e.tipo==='coleta'){
+      if(!expDe(e.expId)){ ign.push({e:e, motivo:'experimento não existe mais'}); return; }
+      if(!varDe(e.k)){ ign.push({e:e, motivo:'variável não existe mais'}); return; }
+      var key=e.expId+'|'+e.b+'|'+e.t+'|'+e.k, qk=(e.autor||'?')+'|'+(e.disp||'');
+      var c=cel[key]||(cel[key]={key:key, expId:e.expId, b:e.b, t:e.t, k:String(e.k), por:{}, ids:[]});
+      c.ids.push(e.id);
+      var pa=c.por[qk];
+      if(!pa) c.por[qk]={base:e.ant, e:e, nome:e.autor||'?'};
+      else pa.e=e;                       // mais recente do mesmo autor (aparelho) vence
+    } else if(e.tipo==='manejo'){
+      if(e.acao==='add' && MAN.some(function(m){ return m.id===e.rec.id; })){ ign.push({e:e, motivo:'já registrado', igual:true}); return; }
+      if(e.acao==='del' && !MAN.some(function(m){ return m.id===e.rec.id; })){ ign.push({e:e, motivo:'já removido', igual:true}); return; }
+      itens.push({tipo:'manejo', e:e, sel:true});
+    } else if(e.tipo==='foto'){
+      if(e.acao==='add'){
+        if(!fotos[e.fotoId] || !fotos[e.fotoId].data){ ign.push({e:e, motivo:'imagem não veio no arquivo'}); return; }
+        itens.push({tipo:'foto', e:e, f:fotos[e.fotoId], sel:true});
+      } else itens.push({tipo:'foto', e:e, sel:true});
+    } else ign.push({e:e, motivo:'tipo desconhecido'});
+  });
+  var nIg=0;
+  Object.keys(cel).forEach(function(key){
+    var c=cel[key], cur=norm(coletaGet(c.expId,c.b,c.t)[c.k]);
+    var props=[];
+    Object.keys(c.por).forEach(function(a){
+      var p=c.por[a], v=norm(p.e.novo), ex=props.find(function(x){ return igual(x.v,v); });
+      if(ex){ if(ex.autores.indexOf(p.nome)<0) ex.autores.push(p.nome); } else props.push({v:v, autores:[p.nome], e:p.e});
+      p.limpo=igual(p.base,cur);
+    });
+    var dif=props.filter(function(p){ return !igual(p.v,cur); });
+    if(!dif.length){ nIg++; itens.push({tipo:'igual', c:c}); return; }
+    var limpo = dif.length===1 && props.length===1 && Object.keys(c.por).every(function(a){ return c.por[a].limpo; });
+    if(limpo) itens.push({tipo:'novo', c:c, cur:cur, p:dif[0], sel:true});
+    else itens.push({tipo:'conflito', c:c, cur:cur, props:props, esc:-1});   // -1 = manter o atual
+  });
+  return {itens:itens, ign:ign, nIg:nIg, ids:ent.map(function(e){ return e.id; })};
+}
+function renderRevisao(){
+  var R=_rev, I=R.itens;
+  var cf=I.filter(function(i){ return i.tipo==='conflito'; }), nv=I.filter(function(i){ return i.tipo==='novo'; }),
+      mj=I.filter(function(i){ return i.tipo==='manejo'; }), ft=I.filter(function(i){ return i.tipo==='foto'; });
+  var h='<div class="agx-sec"><div class="agx-sub" style="font-size:11px">De: <b>'+esc(R.autores.join(', ')||'—')+'</b> · '+R.arquivos.length+' arquivo(s)<br>'+
+    '<span class="eq-tag ok">'+nv.length+' novo(s)</span><span class="eq-tag cf">'+cf.length+' conflito(s)</span>'+
+    '<span class="eq-tag">'+mj.length+' manejo</span><span class="eq-tag">'+ft.length+' foto(s)</span>'+
+    '<span class="eq-tag">'+R.nIg+' já iguais</span>'+(R.ign.length?'<span class="eq-tag pd">'+R.ign.filter(function(x){return !x.igual;}).length+' ignorado(s)</span>':'')+'</div></div>';
+  if(!nv.length && !cf.length && !mj.length && !ft.length){
+    h+='<div class="agx-sec"><div class="agx-note" style="margin:0">Nada novo: tudo o que veio já está no projeto.</div>'+
+       '<button class="agx-btn pri" id="eq-rev-ok" style="margin-top:8px">Registrar recebimento</button></div>';
+  } else {
+    if(cf.length){
+      h+='<div class="agx-sec"><div class="agx-ttl" style="color:var(--red)">Conflitos — escolha o valor que vale</div>'+
+        '<div class="agx-note" style="margin:0 0 6px">O valor no projeto mudou depois que o colaborador recebeu o pacote, ou duas pessoas lançaram valores diferentes.</div>'+
+        cf.map(function(it){
+          var i=I.indexOf(it), c=it.c, e2=expDe(c.expId);
+          return '<div class="agx-card eq-cf"><div class="agx-nm">'+esc(e2?e2.name:'')+' · '+esc(parcRot(c.expId,c.b,c.t))+'</div>'+
+            '<div class="agx-sub">'+esc(varNome(c.k))+'</div>'+
+            '<label class="eq-opt"><input type="radio" name="cf'+i+'" data-cf="'+i+'" value="-1"'+(it.esc===-1?' checked':'')+'> <span>Manter o atual: <b>'+esc(fmtVal(it.cur,c.k))+'</b></span></label>'+
+            it.props.map(function(p,j){
+              return '<label class="eq-opt"><input type="radio" name="cf'+i+'" data-cf="'+i+'" value="'+j+'"'+(it.esc===j?' checked':'')+'> <span><b>'+esc(fmtVal(p.v,c.k))+'</b> — '+esc(p.autores.join(', '))+' ('+brDH(p.e.ts)+')</span></label>';
+            }).join('')+'</div>';
+        }).join('')+'</div>';
+    }
+    if(nv.length){
+      var porExp={};
+      nv.forEach(function(it){ (porExp[it.c.expId]=porExp[it.c.expId]||[]).push(it); });
+      h+='<div class="agx-sec"><div class="agx-ttl">Valores novos</div>'+
+        Object.keys(porExp).map(function(ei){
+          var e2=expDe(ei), L=porExp[ei];
+          return '<div class="agx-card"><label class="agx-chk" style="margin:0 0 4px"><input type="checkbox" data-grupo="'+ei+'" checked> <span class="agx-nm">'+esc(e2?e2.name:'Exp '+ei)+' ('+L.length+')</span></label>'+
+            '<table class="agx-tbl"><tr><th></th><th>Parcela</th><th>Variável</th><th>Atual → novo</th><th>Quem</th></tr>'+
+            L.map(function(it){
+              var i=I.indexOf(it), c=it.c;
+              return '<tr><td><input type="checkbox" data-nv="'+i+'" data-g="'+ei+'"'+(it.sel?' checked':'')+'></td><td>'+esc(parcRot(c.expId,c.b,c.t))+'</td><td>'+esc(varNome(c.k))+'</td>'+
+                '<td>'+esc(fmtVal(it.cur,c.k))+' → <b>'+esc(fmtVal(it.p.v,c.k))+'</b></td><td>'+esc(it.p.autores.join(', '))+'<br><span style="color:var(--mut)">'+brDH(it.p.e.ts)+'</span></td></tr>';
+            }).join('')+'</table></div>';
+        }).join('')+'</div>';
+    }
+    if(mj.length){
+      h+='<div class="agx-sec"><div class="agx-ttl">Manejo</div>'+mj.map(function(it){
+        var i=I.indexOf(it), r=it.e.rec||{}, e2=expDe(r.expId);
+        return '<label class="agx-chk"><input type="checkbox" data-it="'+i+'" checked> <span>'+(it.e.acao==='del'?'<b style="color:var(--red)">Remover</b> ':'')+
+          '<b>'+esc(r.op)+'</b> '+esc(brData(r.data))+' · '+esc(e2?e2.name:'')+(r.prod?' · '+esc(r.prod)+' '+esc(r.dose||'')+' '+esc(r.un||''):'')+
+          '<br><span style="color:var(--mut)">'+esc(it.e.autor)+'</span></span></label>';
+      }).join('')+'</div>';
+    }
+    if(ft.length){
+      h+='<div class="agx-sec"><div class="agx-ttl">Fotos</div><div class="eq-thumbs">'+ft.map(function(it){
+        var i=I.indexOf(it);
+        if(it.e.acao!=='add') return '<label class="agx-chk"><input type="checkbox" data-it="'+i+'" checked> Remover foto '+esc(it.e.fotoId)+'</label>';
+        return '<label style="text-align:center;font-size:9px;color:var(--mut)"><img src="'+it.f.meta.thumb+'" title="'+esc(it.e.autor)+'"><br><input type="checkbox" data-it="'+i+'" checked></label>';
+      }).join('')+'</div></div>';
+    }
+    if(R.ign.some(function(x){ return !x.igual; })){
+      h+='<div class="agx-sec"><div class="agx-ttl">Ignorados</div><div class="agx-note" style="margin:0">'+
+        R.ign.filter(function(x){ return !x.igual; }).slice(0,30).map(function(x){ return esc(x.e.autor)+': '+esc(x.motivo); }).join('<br>')+'</div></div>';
+    }
+    h+='<div class="agx-sec" style="position:sticky;bottom:0;background:var(--surf)"><div class="eq-row">'+
+      '<button class="agx-btn" data-close2="1">Cancelar</button><button class="agx-btn pri" id="eq-rev-ok">✓ Aplicar selecionados</button></div>'+
+      '<div class="agx-note">Tudo fica no histórico e o lote pode ser desfeito depois.</div></div>';
+  }
+  var bg=modal('eq-rev','📥 Revisar contribuições', h);
+  bg.querySelectorAll('[data-cf]').forEach(function(r){ r.onchange=function(){ I[+r.getAttribute('data-cf')].esc=+r.value; }; });
+  bg.querySelectorAll('[data-nv]').forEach(function(c){ c.onchange=function(){ I[+c.getAttribute('data-nv')].sel=c.checked; }; });
+  bg.querySelectorAll('[data-it]').forEach(function(c){ c.onchange=function(){ I[+c.getAttribute('data-it')].sel=c.checked; }; });
+  bg.querySelectorAll('[data-grupo]').forEach(function(g){ g.onchange=function(){
+    bg.querySelectorAll('[data-g="'+g.getAttribute('data-grupo')+'"]').forEach(function(c){ c.checked=g.checked; I[+c.getAttribute('data-nv')].sel=g.checked; });
+  }; });
+  var c2=bg.querySelector('[data-close2]'); if(c2) c2.onclick=function(){ fechar('eq-rev'); };
+  $('eq-rev-ok').onclick=aplicarRevisao;
+}
+function gravarValor(data, expId,b,t,k,v,quem,ts){
+  var pk=coletaKey(expId,b,t), o=data[pk]||{};
+  if(v==null) delete o[k]; else o[k]=clone(v);
+  var resto=Object.keys(o).filter(function(x){ return x!=='_meta'; });
+  if(!resto.length){ delete data[pk]; return; }
+  var d=new Date(ts||Date.now());
+  o._meta={ts:d.toISOString(), data:d.toLocaleDateString('pt-BR'), hora:d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}), autor:quem};
+  data[pk]=o;
+}
+function aplicarRevisao(){
+  var R=_rev; if(!R) return;
+  var lote={id:uid('L'), recebido:agora(), por:autorAtual(), autores:R.autores, arquivos:R.arquivos, status:'aplicado',
+            n:{aplic:0, recus:0, igual:R.nIg, manejo:0, fotos:0, ign:R.ign.length}, ids:R.ids.slice()};
+  var data=coletaLoad(), quem=autorAtual(), prom=[];
+  R.itens.forEach(function(it){
+    if(it.tipo==='novo' || it.tipo==='conflito'){
+      var c=it.c, p = it.tipo==='novo' ? (it.sel?it.p:null) : (it.esc>=0?it.props[it.esc]:null);
+      if(p){
+        gravarValor(data, c.expId,c.b,c.t,c.k, p.v, p.autores.join(', '), p.e.ts);
+        EQ.registro.push({id:uid('e'), tipo:'coleta', ts:agora(), autor:p.autores.join(', '), por:quem, lote:lote.id, expId:c.expId, b:c.b, t:c.t, k:c.k,
+          ant:it.cur, novo:p.v, quando:p.e.ts, gps:p.e.gps||null, origem:p.e.id, conflito:it.tipo==='conflito'});
+        lote.n.aplic++;
+      }
+      // propostas não aceitas ficam registradas
+      var recus = it.tipo==='novo' ? (it.sel?[]:[it.p]) : it.props.filter(function(x,j){ return j!==it.esc; });
+      recus.forEach(function(x){
+        EQ.registro.push({id:uid('e'), tipo:'recusa', ts:agora(), autor:x.autores.join(', '), por:quem, lote:lote.id, expId:c.expId, b:c.b, t:c.t, k:c.k,
+          ant:it.cur, novo:x.v, quando:x.e.ts, origem:x.e.id});
+        lote.n.recus++;
+      });
+    } else if(it.tipo==='manejo' && it.sel){
+      var r=clone(it.e.rec);
+      if(it.e.acao==='del'){
+        var ix=MAN.findIndex(function(m){ return m.id===r.id; }); if(ix>=0){ r=MAN[ix]; MAN.splice(ix,1); }
+      } else { r.lote=lote.id; MAN.push(r); }
+      EQ.registro.push({id:uid('e'), tipo:'manejo', acao:it.e.acao, ts:agora(), autor:it.e.autor, por:quem, lote:lote.id, rec:clone(r), expId:r.expId, origem:it.e.id});
+      lote.n.manejo++;
+    } else if(it.tipo==='foto' && it.sel){
+      if(it.e.acao==='add'){
+        var m=clone(it.f.meta); m.eq=EQ.id; m.lote=lote.id;
+        prom.push(FOTOS.put(m, it.f.data));
+      } else prom.push(FOTOS.del(it.e.fotoId).catch(function(){}));
+      EQ.registro.push({id:uid('e'), tipo:'foto', acao:it.e.acao, ts:agora(), autor:it.e.autor, por:quem, lote:lote.id, fotoId:it.e.fotoId, expId:it.e.expId, b:it.e.b, t:it.e.t, origem:it.e.id});
+      lote.n.fotos++;
+    }
+  });
+  _mute=true;
+  try{ coletaSave(data); } finally { _mute=false; }
+  R.ids.forEach(function(id){ EQ.recebidos[id]=lote.id; });
+  EQ.lotes.push(lote);
+  salvar();
+  Promise.all(prom).catch(function(e){ msg('Algumas fotos não foram salvas: '+e.message,'tr'); });
+  (window.exps||[]).forEach(function(e){ try{ drawExp(e); }catch(x){} });
+  try{ renderExpPanel(); }catch(e){}
+  _rev=null; fechar('eq-rev');
+  if($('eq-modal') && $('eq-modal').classList.contains('on')) abrirEquipe();
+  msg('✓ Lote aplicado: '+lote.n.aplic+' valor(es), '+lote.n.manejo+' manejo, '+lote.n.fotos+' foto(s)', null, 5000);
+}
+function desfazerLote(id){
+  var L=EQ.lotes.find(function(l){ return l.id===id; }); if(!L || L.status==='desfeito') return;
+  if(!confirm('Desfazer o lote de '+(L.autores||[]).join(', ')+' recebido em '+brDH(L.recebido)+'?\nValores que alguém alterou depois são mantidos.')) return;
+  var data=coletaLoad(), quem=autorAtual(), nao=0, prom=[];
+  EQ.registro.filter(function(e){ return e.lote===id; }).reverse().forEach(function(e){
+    if(e.tipo==='coleta'){
+      var cur=norm((data[coletaKey(e.expId,e.b,e.t)]||{})[e.k]);
+      if(!igual(cur, e.novo)){ nao++; return; }
+      gravarValor(data, e.expId,e.b,e.t,e.k, e.ant, quem, Date.now());
+      EQ.registro.push({id:uid('e'), tipo:'coleta', ts:agora(), autor:quem, por:quem, lote:'desfaz:'+id, expId:e.expId, b:e.b, t:e.t, k:e.k, ant:e.novo, novo:e.ant});
+    } else if(e.tipo==='manejo'){
+      if(e.acao==='add'){ var ix=MAN.findIndex(function(m){ return m.id===e.rec.id; }); if(ix>=0) MAN.splice(ix,1); }
+      else if(!MAN.some(function(m){ return m.id===e.rec.id; })) MAN.push(clone(e.rec));
+    } else if(e.tipo==='foto' && e.acao==='add'){ prom.push(FOTOS.del(e.fotoId).catch(function(){})); }
+  });
+  _mute=true; try{ coletaSave(data); } finally { _mute=false; }
+  (L.ids||[]).forEach(function(i){ if(EQ.recebidos[i]===id) delete EQ.recebidos[i]; });   // permite receber de novo
+  L.status='desfeito'; L.desfeito=agora(); L.naoDesfeitos=nao;
+  salvar();
+  (window.exps||[]).forEach(function(e){ try{ drawExp(e); }catch(x){} });
+  try{ renderExpPanel(); }catch(e){}
+  abrirEquipe();
+  msg('↶ Lote desfeito'+(nao?' ('+nao+' valor(es) já alterado(s) depois foram mantidos)':''), null, 5000);
+}
+
+/* ───────────── histórico ───────────── */
+function linhaHist(e){
+  var e2=expDe(e.expId), en=e2?e2.name:(e.expId?'Exp '+e.expId:'');
+  var onde=esc(en)+(e.b?'<br><span style="color:var(--mut)">'+esc(parcRot(e.expId,e.b,e.t))+'</span>':'');
+  var oq;
+  if(e.tipo==='coleta') oq=esc(varNome(e.k))+': '+esc(fmtVal(e.ant,e.k))+' → <b>'+esc(fmtVal(e.novo,e.k))+'</b>'+(e.conflito?' <span class="eq-tag cf">conflito</span>':'');
+  else if(e.tipo==='recusa') oq='<span style="color:var(--red)">recusado</span> '+esc(varNome(e.k))+': '+esc(fmtVal(e.novo,e.k));
+  else if(e.tipo==='manejo') oq='🚜 '+(e.acao==='del'?'removido ':'')+esc(e.rec&&e.rec.op)+' '+esc(brData(e.rec&&e.rec.data));
+  else if(e.tipo==='foto') oq='📷 foto '+(e.acao==='del'?'removida':'adicionada');
+  else oq=esc(e.tipo);
+  var lt = e.lote==='direto' ? 'direto' : (String(e.lote||'').indexOf('desfaz:')===0 ? 'desfeito' : 'lote');
+  return '<tr><td>'+brDH(e.ts)+'<br><span class="eq-tag">'+lt+'</span></td><td>'+esc(e.autor||'')+(e.por&&e.por!==e.autor?'<br><span style="color:var(--mut)">aceito por '+esc(e.por)+'</span>':'')+'</td><td>'+onde+'</td><td>'+oq+'</td></tr>';
+}
+function abrirHistorico(lote){
+  if(!EQ) return;
+  var ex=(window.exps||[]);
+  var h='<div class="agx-sec"><div class="agx-row"><select class="agx-inp" id="eq-h-exp"><option value="">Todos os experimentos</option>'+
+    ex.map(function(e){ return '<option value="'+e.id+'">'+esc(e.name)+'</option>'; }).join('')+'</select>'+
+    '<input class="agx-inp" id="eq-h-q" placeholder="filtrar (nome, variável…)" style="flex:1">'+
+    (lote?'<span class="eq-tag pd">só este lote</span>':'')+'</div><div id="eq-h-list"></div></div>';
+  modal('eq-histm', '🕓 Histórico de alterações', h);
+  function render(){
+    var fe=$('eq-h-exp').value, q=$('eq-h-q').value.trim().toLowerCase();
+    var L=EQ.registro.filter(function(e){
+      if(lote && e.lote!==lote) return false;
+      if(fe && String(e.expId)!==fe) return false;
+      return true;
+    }).slice().reverse();
+    var rows=[];
+    for(var i=0;i<L.length && rows.length<300;i++){
+      var r=linhaHist(L[i]);
+      if(q && r.toLowerCase().indexOf(q)<0) continue;
+      rows.push(r);
+    }
+    $('eq-h-list').innerHTML = rows.length ? '<table class="agx-tbl"><tr><th>Quando</th><th>Quem</th><th>Onde</th><th>O quê</th></tr>'+rows.join('')+'</table>'+
+      (L.length>300?'<div class="agx-note">Mostrando os 300 mais recentes. O histórico completo sai no .xlsx.</div>':'')
+      : '<div class="agx-note">Nenhum registro.</div>';
+  }
+  $('eq-h-exp').onchange=render; $('eq-h-q').oninput=render; render();
+}
+function histParcelaHTML(expId,b,t){
+  if(!EQ) return '';
+  var L=(isColab()?EQ.lanc:EQ.registro).filter(function(e){ return e.expId===expId && e.b===b && e.t===t && (e.tipo==='coleta'||e.tipo==='recusa'); });
+  if(!L.length) return '';
+  return '<details style="margin-top:8px"><summary style="font-size:11px;color:var(--mut);cursor:pointer">🕓 Histórico desta parcela ('+L.length+')</summary><div class="eq-hist">'+
+    L.slice(-25).reverse().map(function(e){
+      return brDH(e.ts)+' · <b>'+esc(e.autor||'')+'</b> · '+esc(varNome(e.k))+': '+esc(fmtVal(e.ant,e.k))+' → <b>'+esc(fmtVal(e.novo,e.k))+'</b>'+
+        (e.tipo==='recusa'?' (recusado)':'')+(isColab()?(e.env?' ✓ enviado':' · a enviar'):'');
+    }).join('<br>')+'</div></details>';
+}
+function exportarHistoricoXLSX(){
+  if(!EQ || typeof XLSX==='undefined') return;
+  var rows=[['Data/hora','Tipo','Lote','Autor','Aceito por','Experimento','Bloco','Tratamento','Parcela','Variável','Antes','Depois','Lançado em','Lat','Lng','Precisão (m)']];
+  EQ.registro.forEach(function(e){
+    var e2=expDe(e.expId);
+    var tipo = e.tipo==='coleta'?'Valor':e.tipo==='recusa'?'Recusado':e.tipo==='manejo'?'Manejo '+(e.acao==='del'?'removido':'adicionado'):e.tipo==='foto'?'Foto '+(e.acao==='del'?'removida':'adicionada'):e.tipo;
+    var antes = e.tipo==='manejo' ? '' : (e.tipo==='coleta'||e.tipo==='recusa' ? fmtVal(e.ant,e.k) : '');
+    var depois = e.tipo==='manejo' ? [e.rec&&e.rec.op, brData(e.rec&&e.rec.data), e.rec&&e.rec.prod, e.rec&&e.rec.dose, e.rec&&e.rec.un].filter(Boolean).join(' ') : (e.tipo==='coleta'||e.tipo==='recusa' ? fmtVal(e.novo,e.k) : (e.fotoId||''));
+    rows.push([brDH(e.ts), tipo, e.lote==='direto'?'direto':(e.lote||''), e.autor||'', e.por||'', e2?e2.name:(e.expId||''), e.b||'', e.t||'',
+      e.b?parcRot(e.expId,e.b,e.t):'', e.k?varNome(e.k):'', antes, depois, e.quando?brDH(e.quando):'',
+      e.gps?e.gps.lat:'', e.gps?e.gps.lng:'', e.gps?e.gps.acc:'']);
+  });
+  var lt=[['Lote','Recebido','Aceito por','Autores','Arquivos','Valores aplicados','Recusados','Já iguais','Manejo','Fotos','Situação']];
+  EQ.lotes.forEach(function(l){ lt.push([l.id, brDH(l.recebido), l.por||'', (l.autores||[]).join(', '), (l.arquivos||[]).join(', '), l.n.aplic, l.n.recus, l.n.igual, l.n.manejo, l.n.fotos, l.status+(l.desfeito?' em '+brDH(l.desfeito):'')]); });
+  var wb=XLSX.utils.book_new();
+  var ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=[{wch:16},{wch:12},{wch:14},{wch:16},{wch:14},{wch:22},{wch:6},{wch:6},{wch:26},{wch:22},{wch:16},{wch:16},{wch:16},{wch:11},{wch:11},{wch:8}];
+  XLSX.utils.book_append_sheet(wb, ws, 'Histórico');
+  var ws2=XLSX.utils.aoa_to_sheet(lt); ws2['!cols']=[{wch:16},{wch:16},{wch:16},{wch:24},{wch:40},{wch:10},{wch:10},{wch:10},{wch:8},{wch:8},{wch:24}];
+  XLSX.utils.book_append_sheet(wb, ws2, 'Lotes');
+  salvarXLSX(wb, 'historico_'+slug(EQ.nome)+'_'+carimbo()+'.xlsx');
+}
+
+/* ───────────── manejo ───────────── */
+var OPS=['Semeadura','Emergência','Tratamento de sementes','Adubação de base','Adubação de cobertura','Herbicida','Fungicida','Inseticida',
+  'Inspeção (daninhas, pragas, doenças)','Irrigação','Capina / roçada','Desbaste','Amostragem','Colheita','Outro'];
+function manejoDoExp(expId){ return MAN.filter(function(m){ return m.expId===expId; }).sort(function(a,b){ return String(b.data).localeCompare(String(a.data)) || String(b.ts).localeCompare(String(a.ts)); }); }
+function abrirManejo(expId){
+  var e=expDe(expId); if(!e) return;
+  var L=manejoDoExp(expId);
+  var h='<div class="agx-sec"><div class="agx-ttl">Novo registro</div>'+
+    '<div class="eq-grid">'+
+      '<input class="agx-inp" type="date" id="mj-data" value="'+hojeISO()+'" style="color-scheme:dark">'+
+      '<select class="agx-inp" id="mj-op">'+OPS.map(function(o){ return '<option>'+esc(o)+'</option>'; }).join('')+'</select>'+
+      '<input class="agx-inp" id="mj-prod" placeholder="Produto / cultivar / máquina">'+
+      '<div style="display:flex;gap:4px"><input class="agx-inp" id="mj-dose" placeholder="Dose" inputmode="decimal" style="width:50%">'+
+      '<input class="agx-inp" id="mj-un" placeholder="L/ha" list="mj-uns" style="width:50%"></div>'+
+      '<input class="agx-inp" id="mj-alvo" placeholder="Onde: todo o ensaio (ou B1, T3…)">'+
+      '<input class="agx-inp" id="mj-resp" placeholder="Responsável" value="'+esc(meuNome())+'">'+
+    '</div>'+
+    '<datalist id="mj-uns"><option>L/ha</option><option>mL/ha</option><option>kg/ha</option><option>g/ha</option><option>t/ha</option><option>sementes/m</option><option>plantas/m²</option><option>mm</option><option>L/100 kg sem.</option><option>mL/100 kg sem.</option></datalist>'+
+    '<textarea class="agx-inp eq-full" id="mj-obs" placeholder="Observações (condições, volume de calda, estádio, ocorrências…)" style="margin-top:6px;min-height:52px;font-family:inherit"></textarea>'+
+    '<div class="eq-row" style="margin-top:6px"><button class="agx-btn pri" id="mj-salvar">＋ Registrar</button></div>'+
+    '<div class="agx-note">Depois de registrar, toque em 📷 no registro para anexar fotos.</div></div>';
+  h+='<div class="agx-sec"><div class="agx-ttl">Registros ('+L.length+')</div>'+
+    (L.length ? L.map(function(m){
+      var pend = isColab() && EQ.lanc.some(function(x){ return x.tipo==='manejo' && x.rec && x.rec.id===m.id && !x.env; });
+      var pode = !isColab() || pend;
+      return '<div class="agx-card"><div class="agx-nm">'+esc(brData(m.data))+' · '+esc(m.op)+(pend?'<span class="eq-tag pd">a enviar</span>':'')+'</div>'+
+        '<div class="agx-sub">'+[m.prod, (m.dose?m.dose+' '+(m.un||''):''), m.alvo, m.resp?'resp.: '+m.resp:''].filter(Boolean).map(esc).join(' · ')+
+        (m.obs?'<br>'+esc(m.obs):'')+'<br>lançado por '+esc(m.autor||'—')+' em '+brDH(m.ts)+'</div>'+
+        '<div class="eq-thumbs" data-mjf="'+m.id+'"></div>'+
+        '<div class="agx-row" style="margin:6px 0 0"><button class="agx-btn" data-mjcam="'+m.id+'">📷 Foto</button>'+
+        (pode?'<button class="agx-btn dan" data-mjdel="'+m.id+'">Excluir</button>':'')+'</div></div>';
+    }).join('') : '<div class="agx-note" style="margin:0">Nenhum registro ainda.</div>')+
+    '<button class="agx-btn" id="mj-xlsx" style="margin-top:6px">📊 Exportar manejo (.xlsx)</button></div>';
+  var bg=modal('eq-mj', '🚜 Manejo — '+esc(e.name), h);
+  $('mj-salvar').onclick=function(){
+    var r={id:uid('mj'), expId:expId, data:$('mj-data').value, op:$('mj-op').value, prod:$('mj-prod').value.trim(),
+      dose:$('mj-dose').value.trim(), un:$('mj-un').value.trim(), alvo:$('mj-alvo').value.trim()||'Todo o ensaio',
+      resp:$('mj-resp').value.trim(), obs:$('mj-obs').value.trim(), autor:autorAtual(), ts:agora(), gps:posAtual()};
+    if(!r.data){ msg('Informe a data','ty'); return; }
+    MAN.push(r); logManejo('add', r); salvar(); abrirManejo(expId); try{ renderExpPanel(); }catch(x){}
+    msg('✓ Manejo registrado');
+  };
+  bg.querySelectorAll('[data-mjdel]').forEach(function(b){ b.onclick=function(){
+    var id=b.getAttribute('data-mjdel'), ix=MAN.findIndex(function(m){ return m.id===id; }); if(ix<0) return;
+    if(!confirm('Excluir este registro de manejo?')) return;
+    var r=MAN[ix]; MAN.splice(ix,1); logManejo('del', r); salvar(); abrirManejo(expId); try{ renderExpPanel(); }catch(x){}
+  }; });
+  bg.querySelectorAll('[data-mjcam]').forEach(function(b){ b.onclick=function(){
+    var mid=b.getAttribute('data-mjcam');
+    escolherFoto().then(function(fs){ return anexarFotos(fs, {expId:expId, manejoId:mid}); }).then(function(){ abrirManejo(expId); });
+  }; });
+  $('mj-xlsx').onclick=function(){ exportarManejoXLSX(expId); };
+  FOTOS.doProjeto().then(function(all){
+    bg.querySelectorAll('[data-mjf]').forEach(function(d){
+      var mid=d.getAttribute('data-mjf');
+      d.innerHTML=all.filter(function(f){ return f.manejoId===mid; }).map(function(f){ return '<img src="'+f.thumb+'" data-fv="'+f.id+'">'; }).join('');
+    });
+    bg.querySelectorAll('[data-fv]').forEach(function(im){ im.onclick=function(){ verFoto(im.getAttribute('data-fv'), function(){ abrirManejo(expId); }); }; });
+  }).catch(function(){});
+  pedirPos();
+}
+function logManejo(acao, r){
+  if(!EQ) return;
+  if(isColab()){
+    if(acao==='del'){
+      var i=EQ.lanc.findIndex(function(e){ return e.tipo==='manejo' && e.acao==='add' && e.rec && e.rec.id===r.id && !e.env; });
+      if(i>=0){ EQ.lanc.splice(i,1); updUI(); return; }
+    }
+    EQ.lanc.push({id:uid('e'), tipo:'manejo', acao:acao, ts:agora(), autor:autorAtual(), disp:disp(), pv:EQ.pv, expId:r.expId, rec:clone(r)});
+  } else {
+    EQ.registro.push({id:uid('e'), tipo:'manejo', acao:acao, ts:agora(), autor:autorAtual(), lote:'direto', expId:r.expId, rec:clone(r)});
+  }
+  updUI();
+}
+function exportarManejoXLSX(expId){
+  if(typeof XLSX==='undefined') return;
+  var L=expId!=null ? manejoDoExp(expId) : MAN.slice();
+  var rows=[['Experimento','Data','Operação','Produto / cultivar / máquina','Dose','Unidade','Onde','Responsável','Observações','Lançado por','Lançado em']];
+  L.slice().reverse().forEach(function(m){ var e=expDe(m.expId); rows.push([e?e.name:m.expId, brData(m.data), m.op, m.prod||'', m.dose||'', m.un||'', m.alvo||'', m.resp||'', m.obs||'', m.autor||'', brDH(m.ts)]); });
+  var wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=[{wch:22},{wch:11},{wch:22},{wch:28},{wch:8},{wch:10},{wch:18},{wch:16},{wch:40},{wch:16},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, ws, 'Manejo');
+  var e=expDe(expId);
+  salvarXLSX(wb, 'manejo_'+slug(e?e.name:'ensaios')+'.xlsx');
+}
+
+/* ───────────── fotos: captura, galeria, visualização ───────────── */
+function escolherFoto(){
+  return new Promise(function(res){
+    var bg=modal('eq-fsrc','📷 Anexar foto','<div class="agx-sec"><div class="eq-row">'+
+      '<button class="agx-btn pri" id="eq-fcam">📷 Câmera</button><button class="agx-btn" id="eq-fgal">🖼 Galeria</button></div></div>');
+    function pegar(cap){
+      var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
+      if(cap) inp.setAttribute('capture','environment'); else inp.multiple=true;
+      inp.onchange=function(){ fechar('eq-fsrc'); res([].slice.call(inp.files||[])); };
+      inp.click();
+    }
+    $('eq-fcam').onclick=function(){ pegar(true); };
+    $('eq-fgal').onclick=function(){ pegar(false); };
+  });
+}
+function verFoto(id, depois){
+  Promise.all([FOTOS.meta(id), FOTOS.img(id)]).then(function(r){
+    var m=r[0], img=r[1]; if(!m){ msg('Foto não encontrada','tr'); return; }
+    var e=expDe(m.expId);
+    var pend = isColab() && EQ.lanc.some(function(x){ return x.tipo==='foto' && x.fotoId===id && !x.env; });
+    var pode = !isColab() || pend;
+    var h='<div class="agx-sec">'+(img?'<img class="eq-foto-full" src="'+img+'">':'<div class="agx-note">Imagem não disponível neste aparelho.</div>')+
+      '<div class="agx-sub" style="margin-top:8px">'+esc(e?e.name:'')+(m.b?' · '+esc(parcRot(m.expId,m.b,m.t)):'')+(m.manejoId?' · manejo':'')+
+      '<br>'+esc(m.autor||'')+' · '+brDH(m.ts)+(m.gps?' · GPS '+m.gps.lat+', '+m.gps.lng+' (±'+m.gps.acc+' m)':'')+'</div>'+
+      '<input class="agx-inp eq-full" id="eq-fleg" style="margin-top:6px" placeholder="Legenda (estádio, ocorrência…)" value="'+esc(m.leg||'')+'"'+(pode?'':' disabled')+'>'+
+      '<div class="eq-row" style="margin-top:8px"><button class="agx-btn" id="eq-fdl">⬇ Baixar</button>'+
+      (pode?'<button class="agx-btn" id="eq-fsv">Salvar legenda</button><button class="agx-btn dan" id="eq-fdel">Excluir</button>':'')+'</div></div>';
+    modal('eq-fv','📷 Foto', h);
+    $('eq-fdl').onclick=function(){ if(img) fetch(img).then(function(x){ return x.blob(); }).then(function(b){ baixar(nomeFoto(m), b); }); };
+    if($('eq-fsv')) $('eq-fsv').onclick=function(){ m.leg=$('eq-fleg').value.trim(); FOTOS.put(m).then(function(){ msg('✓ Legenda salva'); }); };
+    if($('eq-fdel')) $('eq-fdel').onclick=function(){
+      if(!confirm('Excluir esta foto?')) return;
+      FOTOS.del(id).then(function(){ logFoto('del', m); fechar('eq-fv'); msg('Foto excluída'); if(depois) depois(); });
+    };
+  });
+}
+function nomeFoto(m){
+  var e=expDe(m.expId), d=String(m.ts||'').slice(0,10);
+  return slug(e?e.name:'exp')+(m.b?'_B'+m.b+'_T'+m.t:'')+(m.manejoId?'_manejo':'')+'_'+d+'_'+slug(m.autor||'')+'_'+m.id.slice(-5)+'.jpg';
+}
+function baixarFotosZip(expId){
+  if(typeof XLSX==='undefined' || !XLSX.CFB){ msg('Compactador indisponível','tr'); return; }
+  FOTOS.doProjeto().then(function(all){
+    var L=all.filter(function(m){ return expId==null || m.expId===expId; });
+    if(!L.length){ msg('Nenhuma foto neste experimento','ty'); return; }
+    msg('Preparando '+L.length+' foto(s)…');
+    return Promise.all(L.map(function(m){ return FOTOS.img(m.id).then(function(d){ return {m:m, d:d}; }); })).then(function(arr){
+      var CFB=XLSX.CFB, z=CFB.utils.cfb_new(), csv=['arquivo;experimento;parcela;contexto;autor;data_hora;lat;lng;precisao_m;legenda'];
+      arr.forEach(function(x){
+        if(!x.d) return;
+        var bin=atob(x.d.split(',')[1]), u=new Uint8Array(bin.length);
+        for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+        var nm=nomeFoto(x.m), e=expDe(x.m.expId);
+        CFB.utils.cfb_add(z, nm, u);
+        csv.push([nm, e?e.name:'', x.m.b?parcRot(x.m.expId,x.m.b,x.m.t):'', x.m.manejoId?'manejo':'parcela', x.m.autor||'', brDH(x.m.ts),
+          x.m.gps?x.m.gps.lat:'', x.m.gps?x.m.gps.lng:'', x.m.gps?x.m.gps.acc:'', (x.m.leg||'').replace(/;/g,',')].join(';'));
+      });
+      CFB.utils.cfb_add(z, 'fotos_indice.csv', new TextEncoder().encode('﻿'+csv.join('\r\n')));
+      var out=CFB.write(z, {fileType:'zip', type:'array'});
+      var e=expDe(expId);
+      baixar('fotos_'+slug(e?e.name:'ensaios')+'_'+carimbo()+'.zip', new Blob([out], {type:'application/zip'}));
+    });
+  }).catch(function(e){ msg('Erro ao juntar as fotos: '+e.message,'tr'); });
+}
+function abrirGaleria(expId){
+  var e=expDe(expId); if(!e) return;
+  var bg=modal('eq-gal','📷 Fotos — '+esc(e.name),'<div class="agx-sec"><div id="eq-gal-l" class="agx-note">Carregando…</div>'+
+    '<div class="eq-row" style="margin-top:8px"><button class="agx-btn" id="eq-gal-zip">⬇ Baixar todas (.zip)</button></div>'+
+    '<div class="agx-note">Para tirar fotos de uma parcela, toque nela no mapa. Fotos de manejo ficam em 🚜 Manejo.</div></div>');
+  $('eq-gal-zip').onclick=function(){ baixarFotosZip(expId); };
+  FOTOS.doProjeto().then(function(all){
+    var L=all.filter(function(m){ return m.expId===expId; }).sort(function(a,b){ return String(b.ts).localeCompare(String(a.ts)); });
+    $('eq-gal-l').innerHTML = L.length ? '<div class="eq-thumbs">'+L.map(function(m){ return '<img src="'+m.thumb+'" data-fv="'+m.id+'" title="'+esc((m.b?parcRot(m.expId,m.b,m.t)+' · ':'')+brDH(m.ts))+'">'; }).join('')+'</div>'
+      : 'Nenhuma foto ainda.';
+    bg.querySelectorAll('[data-fv]').forEach(function(im){ im.onclick=function(){ verFoto(im.getAttribute('data-fv'), function(){ abrirGaleria(expId); }); }; });
+  }).catch(function(err){ $('eq-gal-l').textContent='Fotos indisponíveis: '+err.message; });
+}
+
+/* ───────────── ganchos na interface existente ───────────── */
+function instalarGanchosUI(){
+  if(window._eqUIHook) return; window._eqUIHook=true;
+  // painel do experimento: Manejo e Fotos
+  var oPanel=window.renderExpPanel;
+  window.renderExpPanel=function(){
+    var r=oPanel.apply(this, arguments);
+    try{
+      var exp=getExp(activeExp), el=$('exp-panel');
+      if(exp && el){
+        var n=manejoDoExp(exp.id).length;
+        var d=document.createElement('div'); d.className='ep-section eq-sec';
+        d.innerHTML='<div class="ep-sec-title">🚜 Manejo e 📷 fotos</div>'+
+          '<div class="eq-row"><button class="eq-mini" id="eq-p-mj">🚜 Manejo ('+n+')</button><button class="eq-mini" id="eq-p-ft">📷 Fotos</button></div>'+
+          (EQ?'<div class="agx-note" style="margin-top:6px">'+(isColab()?'🔒 Colaborador — '+pendentes()+' lançamento(s) a enviar':'👥 Equipe ativa — '+EQ.lotes.length+' lote(s) recebido(s)')+'</div>':'');
+        el.appendChild(d);
+        $('eq-p-mj').onclick=function(){ abrirManejo(exp.id); };
+        $('eq-p-ft').onclick=function(){ abrirGaleria(exp.id); };
+      }
+    }catch(e){ console.warn('eq panel', e); }
+    return r;
+  };
+  // coleta: GPS ao abrir; fotos e histórico da parcela no formulário
+  var oAbrir=window.abrirColetaModal;
+  window.abrirColetaModal=function(){ pedirPos(); return oAbrir.apply(this, arguments); };
+  var oRender=window.coletaRender;
+  window.coletaRender=function(){
+    var r=oRender.apply(this, arguments);
+    try{
+      var C=window._coletaAtual, f=$('coleta-form');
+      if(C && f){
+        var d=document.createElement('div'); d.id='eq-col-extra';
+        d.innerHTML='<div style="margin-top:6px;padding-top:10px;border-top:1px solid var(--bord)">'+
+          '<div style="font-size:11px;color:var(--grn);font-weight:700;margin-bottom:4px">📷 Fotos desta parcela</div>'+
+          '<div class="eq-thumbs" id="eq-col-th"></div>'+
+          '<button type="button" class="eq-mini" id="eq-col-foto" style="margin-top:6px">📷 Anexar foto</button>'+
+          histParcelaHTML(C.expId, C.bloco, C.trat)+'</div>';
+        f.appendChild(d);
+        var ctx={expId:C.expId, b:C.bloco, t:C.trat};
+        $('eq-col-foto').onclick=function(){ escolherFoto().then(function(fs){ return anexarFotos(fs, ctx); }).then(function(){ carregarThumbsParcela(ctx); }); };
+        carregarThumbsParcela(ctx);
+      }
+    }catch(e){ console.warn('eq coleta', e); }
+    return r;
+  };
+}
+function carregarThumbsParcela(ctx){
+  FOTOS.doProjeto().then(function(all){
+    var el=$('eq-col-th'); if(!el) return;
+    var C=window._coletaAtual; if(!C || C.expId!==ctx.expId || C.bloco!==ctx.b || C.trat!==ctx.t) return;
+    var L=all.filter(function(m){ return m.expId===ctx.expId && m.b===ctx.b && m.t===ctx.t; });
+    el.innerHTML=L.map(function(m){ return '<img src="'+m.thumb+'" data-fv="'+m.id+'">'; }).join('');
+    el.querySelectorAll('[data-fv]').forEach(function(im){ im.onclick=function(){ verFoto(im.getAttribute('data-fv'), function(){ carregarThumbsParcela(ctx); }); }; });
+  }).catch(function(){});
+}
+
+/* exposto para os botões e para testes */
+window.eqAbrir=abrirEquipe;
+window.eqAbrirManejo=abrirManejo;
+window.eqAbrirGaleria=abrirGaleria;
+window._eq={estado:function(){ return EQ; }, manejo:function(){ return MAN; }, montarRevisao:montarRevisao, receberObjs:receberObjs,
+  aplicarRevisao:aplicarRevisao, desfazerLote:desfazerLote, abrirPacote:abrirPacote, norm:norm, igual:igual, rev:function(){ return _rev; },
+  setRevEsc:function(i,v){ _rev.itens[i].esc=v; }, gerarPacote:gerarPacote, enviar:enviarContribuicao};
+
+/* ganchos que trocam funções globais: instalados já, antes do app restaurar o projeto */
+instalarGanchosColeta();
+instalarBloqueios();
+instalarGanchosUI();
+window.addEventListener('load', function(){
+  try{ injectCSS(); injectUI(); aplicarModo(); try{ renderExpPanel(); }catch(e){} }catch(e){ console.error('eq', e); }
+});
+})();
 </script>
 <script>
 if('serviceWorker' in navigator && location.protocol !== 'file:'){
