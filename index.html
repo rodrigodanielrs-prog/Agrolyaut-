@@ -1303,6 +1303,7 @@ body.sol .nav-next{color:#fff!important}
               <option value="uni">Único</option>
               <option value="sub">Sub-amostras</option>
               <option value="data">Data (fenologia)</option>
+              <option value="txt">Texto</option>
             </select>
           </div>
           <input type="number" id="v-sub" value="1" min="1" max="20" placeholder="Nº sub-amostras">
@@ -4147,6 +4148,16 @@ function importarGuia(){
       if(!d||d.tipo!=='guia-ensaios-croqui'||!d.blocos||!d.blocos.length){ toast('Este arquivo não é um croqui do Guia de Ensaios','tr'); return; }
       var nT=d.nTrat, ok=d.blocos.every(function(b){ return b.length===nT; });
       if(!ok){ toast('Blocos com número de parcelas diferente: confira o croqui no guia','tr'); return; }
+      // (v59) ensaio já no mapa: dá para atualizar só as avaliações, sem mexer no croqui nem nos dados
+      var temAv=Array.isArray(d.avaliacoes)&&d.avaliacoes.length>0;
+      var ja=(d.codigo&&temAv)?exps.find(function(x){ return x.guia&&x.guia.codigo===d.codigo; }):null;
+      if(ja && confirm('O ensaio '+d.codigo+' já está no mapa ('+ja.name+').\n\nOK: atualizar só as avaliações desse experimento (croqui, sorteio e dados coletados ficam como estão).\nCancelar: criar outro experimento com este croqui.')){
+        snapshotState();
+        var rA=guiaAplicarAvaliacoes(ja,d);
+        renderVars(); renderExpPanel(); autoSaveLastProject();
+        toast('✓ Avaliações atualizadas em '+ja.name+': '+rA.total+' variáveis'+(rA.novas?' ('+rA.novas+' novas)':'')+(rA.cortadas?'. ⚠ '+rA.cortadas+' com mais de 20 subamostras foram limitadas a 20':''),rA.cortadas?'ty':'',7000);
+        return;
+      }
       snapshotState();
       var c=MAP.getCenter(), e=newExp(c.lat,c.lng);
       e.name=(d.codigo?d.codigo+' ':'')+(d.nome||'Ensaio do guia');
@@ -4160,20 +4171,65 @@ function importarGuia(){
       e.tratNames=nm;
       e.sorteioManual=d.blocos.map(function(b){ return b.map(function(p){ return p.trat; }); });
       e.guia={codigo:d.codigo||'', estacas:d.blocos.map(function(b){ return b.map(function(p){ return p.n; }); })};
+      var rAv=temAv?guiaAplicarAvaliacoes(e,d):null;   // (v59) avaliações do guia viram as variáveis deste experimento
       randomize(e);
       exps.push(e); activeExp=e.id;
       addMarker(e); drawExp(e);
       var avCarr='';
       if(d.arranjo&&(d.arranjo.quad||d.arranjo.k>1)) avCarr=trArranjo(e.id,{k:d.arranjo.k||1,quad:!!d.arranjo.quad,serp:d.arranjo.serp!==false,gF:(d.arranjo.gF!=null?d.arranjo.gF:NaN),nC:d.arranjo.nC||0,aC:(d.arranjo.aC!=null?d.arranjo.aC:e.pLarg)})||'';
-      fitExp(e); renderExpList(); renderExpPanel(); autoSaveLastProject();
-      if(avCarr) toast('✓ Croqui importado: '+e.name+'. ⚠ '+avCarr,'ty',10000);
-      else toast('✓ Croqui importado: '+e.name+' ('+(nT*e.nBlocos)+' parcelas)');
+      fitExp(e); renderExpList(); renderExpPanel(); renderVars(); autoSaveLastProject();
+      var txAv=rAv?' e '+rAv.total+' avaliações':'';
+      if(avCarr) toast('✓ Croqui'+txAv+' importados: '+e.name+'. ⚠ '+avCarr,'ty',10000);
+      else toast('✓ Croqui'+txAv+' importados: '+e.name+' ('+(nT*e.nBlocos)+' parcelas)'+(rAv&&rAv.cortadas?'. ⚠ '+rAv.cortadas+' avaliações com mais de 20 subamostras foram limitadas a 20':''),rAv&&rAv.cortadas?'ty':'',rAv?6000:undefined);
       setSt('Arraste o marcador para o talhão. Use Trechos para dividir e girar partes do croqui.', true);
     };
     rd.readAsText(f);
   };
   inp.click();
 }
+
+/* (v59) AVALIAÇÕES DO GUIA DE ENSAIOS
+   Cada avaliação do roteiro do guia vira uma variável marcada com guia:true.
+   A lista de variáveis continua única no projeto, mas cada experimento
+   importado do guia mostra só as suas (exp.guia.varIds), na ordem do roteiro.
+   Variáveis criadas à mão (sem guia:true) valem para todos os experimentos,
+   como antes. Momento, data prevista e método ficam em exp.guia.av. */
+function guiaAplicarAvaliacoes(e,d){
+  var L=(d&&Array.isArray(d.avaliacoes))?d.avaliacoes:[], ids=[], av={}, novas=0, cortadas=0;
+  L.forEach(function(a,i){
+    if(!a) return;
+    var tipo=(['uni','sub','data','txt'].indexOf(a.tipo)>=0)?a.tipo:'uni';
+    var sub=1;
+    if(tipo==='sub'){ sub=parseInt(a.sub,10)||1; if(sub>20){ sub=20; cortadas++; } if(sub<2) tipo='uni'; }
+    if(tipo!=='sub') sub=1;
+    var nome=String(a.nome||a.cod||('Avaliação '+(i+1))).trim(), un=String(a.un||'').trim(), cod=String(a.cod||'').trim();
+    var v=vars.find(function(x){ return x.guia && x.name===nome && (x.unit||'')===un && x.tipo===tipo && (parseInt(x.sub,10)||1)===sub; });
+    if(!v){ v={id:nextVarId++, name:nome, unit:un, tipo:tipo, sub:sub, guia:true}; vars.push(v); novas++; }
+    if(cod) v.cod=cod;
+    if(a.metodo) v.metodo=String(a.metodo);
+    if(ids.indexOf(v.id)<0) ids.push(v.id);
+    av[v.id]={cod:cod, quando:String(a.quando||''), prev:String(a.prev||''), metodo:String(a.metodo||'')};
+  });
+  e.guia=e.guia||{};
+  e.guia.varIds=ids; e.guia.av=av;
+  if(Array.isArray(d.fenologia)) e.guia.fen=d.fenologia.map(function(f){ return {estadio:String(f.estadio||''), prev:String(f.prev||''), real:String(f.real||'')}; });
+  if(d.inspDias) e.guia.inspDias=+d.inspDias||null;
+  e.guia.avImport=new Date().toISOString();
+  return {total:ids.length, novas:novas, cortadas:cortadas};
+}
+/* variáveis que valem para um experimento: as do guia (se houver), depois as criadas à mão */
+function varsDoExp(exp){
+  var man=vars.filter(function(v){ return !v.guia; });
+  var g=(exp&&exp.guia&&Array.isArray(exp.guia.varIds))?exp.guia.varIds:null;
+  if(!g) return man;
+  return g.map(function(id){ return vars.find(function(v){ return v.id===id; }); }).filter(Boolean).concat(man);
+}
+/* nomes de experimentos que usam uma variável do guia (para o painel de variáveis) */
+function _expsDaVar(id){
+  return exps.filter(function(e){ return e.guia&&Array.isArray(e.guia.varIds)&&e.guia.varIds.indexOf(id)>=0; }).map(function(e){ return e.name; });
+}
+/* nome de aba do Excel sem caracteres proibidos (\ / ? * [ ] : e apóstrofo, que quebra as fórmulas) */
+function _abaNome(s){ return String(s==null?'':s).replace(/[\\\/\?\*\[\]:']/g,' '); }
 
 function shuffle(arr) {
   var a = arr.slice();
@@ -5351,6 +5407,7 @@ function duplicateExp(id){
   newExp_.tratNames = orig.tratNames.slice();
   newExp_.dataSemeadura = orig.dataSemeadura || '';
   newExp_.cultura       = orig.cultura || '';
+  if(orig.guia&&Array.isArray(orig.guia.varIds)) newExp_.guia={codigo:'', varIds:orig.guia.varIds.slice(), av:JSON.parse(JSON.stringify(orig.guia.av||{})), fen:orig.guia.fen?JSON.parse(JSON.stringify(orig.guia.fen)):undefined};   // (v59)
 
   exps.push(newExp_);
   activeExp = newExp_.id;
@@ -5770,19 +5827,23 @@ var _dirtyFlag = false;  // true = há alterações não salvas
 
 function renderVars(){
   var el=document.getElementById('var-list');
+  var qa=function(x){ return xe(x).replace(/"/g,'&quot;'); };
   el.innerHTML=vars.map(function(v){
-    return '<div class="var-item">'+
-      '<input class="var-name" type="text" value="'+v.name+'" onchange="updVar('+v.id+',\'name\',this.value)">'+
+    var ex=v.guia?_expsDaVar(v.id):null;
+    return '<div class="var-item"'+(v.guia?' style="flex-wrap:wrap"':'')+'>'+
+      '<input class="var-name" type="text" value="'+qa(v.name)+'" onchange="updVar('+v.id+',\'name\',this.value)">'+
       '<div class="var-meta">'+
-        '<input class="var-unit" type="text" value="'+v.unit+'" placeholder="unid." onchange="updVar('+v.id+',\'unit\',this.value)">'+
+        '<input class="var-unit" type="text" value="'+qa(v.unit)+'" placeholder="unid." onchange="updVar('+v.id+',\'unit\',this.value)">'+
         '<select class="var-tipo" onchange="updVar('+v.id+',\'tipo\',this.value)">'+
           '<option value="uni"'+(v.tipo==='uni'?' selected':'')+'>Único</option>'+
           '<option value="sub"'+(v.tipo==='sub'?' selected':'')+'>Sub-amostras</option>'+
           '<option value="data"'+(v.tipo==='data'?' selected':'')+'>Data</option>'+
+          '<option value="txt"'+(v.tipo==='txt'?' selected':'')+'>Texto</option>'+
         '</select>'+
         (v.tipo==='sub'?'<input class="var-sub" type="number" value="'+v.sub+'" min="1" max="20" onchange="updVar('+v.id+',\'sub\',parseInt(this.value))" title="Nº sub-amostras">':'')+
       '</div>'+
       '<button class="del-btn" onclick="delVar('+v.id+')">✕</button>'+
+      (v.guia?'<div style="flex-basis:100%;font-size:9px;color:var(--mut);margin-top:2px">📋 Guia de Ensaios'+(v.cod?' · '+xe(v.cod):'')+' · '+(ex.length?xe(ex.join(', ')):'sem experimento')+'</div>':'')+
       '</div>';
   }).join('');
 }
@@ -6157,17 +6218,18 @@ function exportXLSX(prefixoAno, parcIni, modo){
     if(!_analise) XLSX.utils.book_append_sheet(wb,wsCr,nm+' Croqui');
 
         // ══ ABAS COLETA ══════════════════════════════════════════════
-    vars.forEach(function(vr,vi){
+    var _varsExp = varsDoExp(exp);   // (v59) só as variáveis deste experimento
+    _varsExp.forEach(function(vr,vi){
       var nsub=vr.tipo==='sub'?vr.sub:1;
       var hdr=['Nº Parc.','Bloco','Trat.','Nome'];
       if(nsub>1){
-        for(var s=1;s<=nsub;s++) hdr.push('Sub'+s+' ('+vr.unit+')');
-        hdr.push('Média ('+vr.unit+')');
+        for(var s=1;s<=nsub;s++) hdr.push('Sub'+s+(vr.unit?' ('+vr.unit+')':''));
+        hdr.push('Média'+(vr.unit?' ('+vr.unit+')':''));
       } else {
-        hdr.push(vr.name+' ('+vr.unit+')');
+        hdr.push(vr.name+(vr.unit?' ('+vr.unit+')':''));
       }
       var rows=[
-        ['COLETA — '+vr.name+' ('+vr.unit+') — '+exp.name],
+        ['COLETA — '+vr.name+(vr.unit?' ('+vr.unit+')':'')+' — '+exp.name],
         ['Responsável: _______________   Data: ___/___/______   Safra: ___________'],
         [],hdr
       ];
@@ -6193,7 +6255,7 @@ function exportXLSX(prefixoAno, parcIni, modo){
             row.push({f:'AVERAGE('+String.fromCharCode(69)+(rows.length+1)+':'+String.fromCharCode(68+nsub)+(rows.length+1)+')'});
           } else {
             row.push(valColetado !== undefined && valColetado !== '' ? 
-                     (vr.tipo === 'data' ? valColetado : numBRouVazio(valColetado)) : '');
+                     ((vr.tipo === 'data' || vr.tipo === 'txt') ? valColetado : numBRouVazio(valColetado)) : '');
           }
           rows.push(row); pN++;
         }
@@ -6202,15 +6264,16 @@ function exportXLSX(prefixoAno, parcIni, modo){
       var cols=[{wch:7},{wch:7},{wch:7},{wch:28}];
       for(var s=0;s<=nsub;s++) cols.push({wch:12});
       ws['!cols']=cols;
-      XLSX.utils.book_append_sheet(wb,ws,('E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+vr.name).slice(0,31));
+      XLSX.utils.book_append_sheet(wb,ws,('E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+_abaNome(vr.name)).slice(0,31));
     });
 
     // ══ ABAS RESUMO + BOX PLOT ═══════════════════════════════════
     // (v57) só na planilha de análise: o caderno de campo leva apenas as fichas de coleta
-    vars.forEach(function(vr,vi){
+    _varsExp.forEach(function(vr,vi){
       if(!_analise) return;
+      if(vr.tipo==='txt') return;   // (v59) texto não entra no resumo estatístico
       var nsub=vr.tipo==='sub'?vr.sub:1;
-      var shClt='E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+vr.name;
+      var shClt=('E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+_abaNome(vr.name)).slice(0,31);
       var valColIdx=nsub>1?4+nsub:4;
       var valColLet=String.fromCharCode(65+valColIdx);
       var cRef="'"+shClt+"'!$C$5:$C$"+(4+nP);
@@ -6502,7 +6565,8 @@ function exportXLSX(prefixoAno, parcIni, modo){
 
       // Header: Parcela | Bloco | Tratamento | Nome Trat | Var1 | Var2...
       var hdr = ['Parcela','Bloco','Tratamento','Nome Tratamento'];
-      vars.forEach(function(vr){ hdr.push(vr.name + (vr.unit?' ('+vr.unit+')':'')); });
+      var _vAn = varsDoExp(exp);   // (v59)
+      _vAn.forEach(function(vr){ hdr.push(vr.name + (vr.unit?' ('+vr.unit+')':'')); });
       var rows = [hdr];
 
       // Build rows sorted by Tratamento, then Bloco
@@ -6529,7 +6593,7 @@ function exportXLSX(prefixoAno, parcIni, modo){
 
       parcelas.forEach(function(p){
         var row = [p.parc, p.bloco, p.trat, p.nome];
-        vars.forEach(function(){ row.push(''); });
+        _vAn.forEach(function(){ row.push(''); });
         rows.push(row);
       });
 
@@ -6544,7 +6608,7 @@ function exportXLSX(prefixoAno, parcIni, modo){
 
       // Column widths
       wsAn['!cols'] = [{wch:12},{wch:8},{wch:12},{wch:22}].concat(
-        vars.map(function(){ return {wch:16}; })
+        _vAn.map(function(){ return {wch:16}; })
       );
 
       var sheetName = ('E'+(ei+1)+'_Análise').substring(0,31);
@@ -7970,6 +8034,38 @@ function deletarModelo(modeloId){
    ══════════════════════════════════════════════════════════════ */
 
 var _coletaAtual = null;  // {expId, bloco, trat}
+var _coletaFiltro = {};   // (v59) por experimento: momento de avaliação escolhido ('' = todas)
+
+/* (v59) momento de avaliação de cada variável (só as do guia têm); agrupa a coleta por "o que avaliar agora" */
+function _coletaGrupoDe(exp, vr){
+  var a=exp&&exp.guia&&exp.guia.av&&exp.guia.av[vr.id];
+  return a ? ((a.quando||'sem momento')+'|'+(a.prev||'')) : '_man';
+}
+function _coletaGrupos(exp, lista){
+  var G=[], ix={};
+  lista.forEach(function(vr){
+    var k=_coletaGrupoDe(exp, vr);
+    if(ix[k]==null){
+      var p=k.split('|'), rot;
+      if(k==='_man') rot='Outras variáveis';
+      else { var dt=p[1]?p[1].split('-'):null; rot=p[0]+(dt&&dt.length===3?' · prev. '+dt[2]+'/'+dt[1]:''); }
+      ix[k]=G.length; G.push({k:k, rot:rot, n:0});
+    }
+    G[ix[k]].n++;
+  });
+  return G;
+}
+function _coletaListaVisivel(exp){
+  var lista=varsDoExp(exp), f=_coletaFiltro[exp.id]||'';
+  if(f && !lista.some(function(vr){ return _coletaGrupoDe(exp,vr)===f; })){ f=''; _coletaFiltro[exp.id]=''; }
+  return f ? lista.filter(function(vr){ return _coletaGrupoDe(exp,vr)===f; }) : lista;
+}
+function coletaTrocarFiltro(v){
+  if(!_coletaAtual) return;
+  coletaSalvar(true);   // guarda o que já foi digitado antes de trocar a lista
+  _coletaFiltro[_coletaAtual.expId]=v||'';
+  coletaRender();
+}
 
 
 function coletaProgresso(exp){
@@ -8014,8 +8110,9 @@ function exportColetaJSON(expId){
     nTrat: exp.nTrat,
     nBlocos: exp.nBlocos,
     tratNames: exp.tratNames.slice(0, exp.nTrat),
-    variaveis: vars.map(function(v){
-      return {id:v.id, nome:v.name, unidade:v.unit, tipo:v.tipo, sub:v.sub};
+    variaveis: varsDoExp(exp).map(function(v){
+      var a=exp.guia&&exp.guia.av&&exp.guia.av[v.id];
+      return {id:v.id, nome:v.name, unidade:v.unit, tipo:v.tipo, sub:v.sub, codigo:(a&&a.cod)||v.cod||undefined, quando:(a&&a.quando)||undefined};
     }),
     coletaExportada: new Date().toISOString(),
     dados: expData
@@ -8091,8 +8188,8 @@ function _coletaPos(exp, bloco, trat){
 }
 
 function abrirColetaModal(exp, bloco, trat, tratNome, color){
-  if(!vars.length){
-    toast('Adicione variáveis na Etapa 3 antes de coletar dados','ty');
+  if(!varsDoExp(exp).length){
+    toast('Adicione variáveis na Etapa 3 (ou importe as avaliações do Guia de Ensaios) antes de coletar dados','ty');
     goStep(3);
     return;
   }
@@ -8134,13 +8231,34 @@ function coletaRender(){
   // Form
   var dados = coletaGet(exp.id, bloco, trat);
   var html  = '';
+  var _todas = varsDoExp(exp), _grupos = _coletaGrupos(exp, _todas), _lista = _coletaListaVisivel(exp);
+  var _qa = function(x){ return xe(x).replace(/"/g,'&quot;'); };
 
-  vars.forEach(function(vr, vi){
+  // (v59) escolher o momento de avaliação: mostra só as variáveis daquele momento
+  if(_grupos.length>1){
+    var _f=_coletaFiltro[exp.id]||'';
+    html += '<div style="margin-bottom:14px">'+
+      '<div style="font-size:11px;color:var(--grn);font-weight:700;margin-bottom:4px">📋 Avaliar agora</div>'+
+      '<select onchange="coletaTrocarFiltro(this.value)" style="width:100%;background:var(--card);border:1px solid var(--bord);color:var(--txt);padding:8px 10px;border-radius:5px;font-size:13px">'+
+      '<option value="">Todas as variáveis ('+_todas.length+')</option>'+
+      _grupos.map(function(g){ return '<option value="'+_qa(g.k)+'"'+(g.k===_f?' selected':'')+'>'+xe(g.rot)+' ('+g.n+')</option>'; }).join('')+
+      '</select></div>';
+  }
+
+  _lista.forEach(function(vr, vi){
     var val = dados[vr.id];
+    var _av = exp.guia && exp.guia.av && exp.guia.av[vr.id];
     html += '<div style="margin-bottom:14px">';
     html += '<div style="font-size:11px;color:var(--grn);font-weight:700;margin-bottom:4px">'+
       xe(vr.name) + (vr.unit ? ' <span style="color:var(--mut);font-weight:400">('+xe(vr.unit)+')</span>' : '') +
       '</div>';
+    if(_av){
+      var _dp=_av.prev?_av.prev.split('-'):null;
+      html += '<div style="font-size:10px;color:var(--mut);margin:-2px 0 5px">'+
+        [_av.cod, _av.quando, (_dp&&_dp.length===3?'prev. '+_dp[2]+'/'+_dp[1]+'/'+_dp[0]:'')].filter(Boolean).map(xe).join(' · ')+
+        (_av.metodo?'<div style="margin-top:2px;line-height:1.35">'+xe(_av.metodo)+'</div>':'')+
+        '</div>';
+    }
 
     if(vr.tipo === 'data'){
       html += '<input type="date" data-var="'+vr.id+'" value="'+(val||'')+'" '+
@@ -8164,6 +8282,12 @@ function coletaRender(){
       html += '</div>';
       // Média calculada
       html += '<div id="media-'+vr.id+'" style="font-size:10px;color:var(--mut);margin-top:4px;text-align:right"></div>';
+
+    } else if(vr.tipo === 'txt'){
+      // (v59) texto livre (ex.: sanidade e ocorrências)
+      html += '<input type="text" data-var="'+vr.id+'" value="'+_qa(val||'')+'" '+
+        'style="width:100%;background:var(--card);border:1px solid var(--bord);color:var(--txt);'+
+        'padding:10px 12px;border-radius:5px;font-size:14px">';
 
     } else {
       // Valor único numérico
@@ -8197,7 +8321,7 @@ function coletaRender(){
   document.getElementById('coleta-form').innerHTML = html;
 
   // Calcular média das sub-amostras em tempo real
-  vars.forEach(function(vr){
+  _lista.forEach(function(vr){
     if(vr.tipo === 'sub' && vr.sub > 1){
       var update = function(){
         var inputs = document.querySelectorAll('[data-var="'+vr.id+'"]');
@@ -8226,40 +8350,47 @@ function coletaRender(){
   document.getElementById('coleta-next').disabled = (parcN === totalParc);
 }
 
-function coletaSalvar(){
+function coletaSalvar(silent){
   if(!_coletaAtual) return;
 
   var exp = getExp(_coletaAtual.expId);
   if(!exp) return;
 
+  // (v59) parte do que já estava salvo: variáveis fora da tela (outro momento de avaliação) não se perdem
+  var antes = coletaGet(_coletaAtual.expId, _coletaAtual.bloco, _coletaAtual.trat);
   var dados = {};
+  Object.keys(antes).forEach(function(k){ if(k !== '_meta') dados[k] = antes[k]; });
 
-  vars.forEach(function(vr){
+  varsDoExp(exp).forEach(function(vr){
+    var inputs = document.querySelectorAll('[data-var="'+vr.id+'"]');
+    if(!inputs.length) return;   // não está na tela: mantém o valor salvo
     if(vr.tipo === 'sub' && vr.sub > 1){
       var arr = [];
-      var inputs = document.querySelectorAll('[data-var="'+vr.id+'"]');
       inputs.forEach(function(inp){
         var s = parseInt(inp.getAttribute('data-sub'));
         arr[s] = inp.value.trim();
       });
-      if(arr.some(function(v){ return v; })) dados[vr.id] = arr;
+      if(arr.some(function(v){ return v; })) dados[vr.id] = arr; else delete dados[vr.id];
     } else {
-      var inp = document.querySelector('[data-var="'+vr.id+'"]');
-      if(inp && inp.value.trim()) dados[vr.id] = inp.value.trim();
+      var inp = inputs[0];
+      if(inp.value.trim()) dados[vr.id] = inp.value.trim(); else delete dados[vr.id];
     }
   });
 
   // Observação
   var obsEl = document.querySelector('[data-var="_obs"]');
-  if(obsEl && obsEl.value.trim()) dados._obs = obsEl.value.trim();
+  if(obsEl){ if(obsEl.value.trim()) dados._obs = obsEl.value.trim(); else delete dados._obs; }
 
   // Só salva se tem algum dado
   if(Object.keys(dados).length === 0){
-    coletaDel(_coletaAtual.expId, _coletaAtual.bloco, _coletaAtual.trat);
-    toast('Dados vazios — registro removido');
+    if(Object.keys(antes).length){
+      coletaDel(_coletaAtual.expId, _coletaAtual.bloco, _coletaAtual.trat);
+      if(!silent) toast('Dados vazios — registro removido');
+    }
   } else {
-    coletaSet(_coletaAtual.expId, _coletaAtual.bloco, _coletaAtual.trat, dados);
-    toast('✓ Dados salvos');
+    var _ig = JSON.stringify(dados) === JSON.stringify((function(){ var o={}; Object.keys(antes).forEach(function(k){ if(k!=='_meta') o[k]=antes[k]; }); return o; })());
+    if(!_ig) coletaSet(_coletaAtual.expId, _coletaAtual.bloco, _coletaAtual.trat, dados);
+    if(!silent) toast('✓ Dados salvos');
   }
 
   // Atualizar mapa com indicador
@@ -10384,7 +10515,7 @@ function textoMetodos(exp){
 }
 function scriptR(exp){
   var nB=exp.nBlocos||1, nT=exp.nTrat, fat=(exp.delin==='FAT'||exp.delin==='PS'||exp.delin==='FAIXAS');
-  var vs=(window.vars||[]).filter(function(v){ return v.tipo!=='data'; });
+  var vs=varsDoExp(exp).filter(function(v){ return v.tipo!=='data' && v.tipo!=='txt'; });   // (v59)
   var nomesR={}, cols=[];
   vs.forEach(function(v){ var n=rNome(v.name), k=n, i=2; while(nomesR[k]) k=n+'_'+(i++); nomesR[k]=1; cols.push({v:v, r:k}); });
   var cab=['parcela','bloco','trat'].concat(fat?['fatorA','fatorB']:[]).concat(cols.map(function(c){ return c.r; }));
