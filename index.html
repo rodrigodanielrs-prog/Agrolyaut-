@@ -4287,6 +4287,23 @@ function lsSet(k, v){
   }
 }
 
+/* (v60) NOMES DE ARQUIVO AUTOMÁTICOS
+   tipo + experimento (ou culturas, ou mapa) + data. Ex.: "Croqui - 2026-01-003 Soja - 2026-12-03".
+   Só letras (com acento), números, espaço, ponto, hífen e sublinhado, para o nome não quebrar no celular. */
+function nomeAuto(tipo, lista){
+  var hj=new Date(), dt=hj.getFullYear()+'-'+String(hj.getMonth()+1).padStart(2,'0')+'-'+String(hj.getDate()).padStart(2,'0');
+  var meio='';
+  lista=(lista||[]).filter(Boolean);
+  if(lista.length===1) meio=lista[0].name||'';
+  else if(lista.length>1){
+    var cs=[]; lista.forEach(function(e){ var c=String(e.cultura||'').trim(); if(c&&cs.indexOf(c)<0) cs.push(c); });
+    meio=(cs.length&&cs.length<=3?cs.join(' e ')+' - ':'')+lista.length+' experimentos';
+  }
+  if(!meio){ try{ if(typeof window.agxNomeMapa==='function') meio=window.agxNomeMapa()||''; }catch(e){} }
+  var n=[tipo,meio,dt].filter(function(x){ return String(x).trim(); }).join(' - ');
+  return n.replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,120);
+}
+
 function dl(name, data, mime) {
   var a = document.createElement('a');
   a.href = 'data:'+mime+';charset=utf-8,'+encodeURIComponent(data);
@@ -4781,7 +4798,7 @@ function exportGJ() {
   var out={type:'FeatureCollection',features:areaFeats.map(function(f){
     var ft=JSON.parse(JSON.stringify(f.gj));ft.properties={type:f.type,name:f.name,cultura:f.cultura||''};return ft;
   })};
-  dl('area.geojson',JSON.stringify(out,null,2),'application/geo+json');
+  dl(nomeAuto('Áreas e terraços')+'.geojson',JSON.stringify(out,null,2),'application/geo+json');
   toast('✓ GeoJSON salvo!');
 }
 
@@ -4931,7 +4948,7 @@ function exportKML() {
     kml+='</Placemark>\n';
   });
   kml+='</Document></kml>';
-  dl('area.kml',kml,'application/vnd.google-earth.kml+xml');
+  dl(nomeAuto('Áreas e terraços')+'.kml',kml,'application/vnd.google-earth.kml+xml');
   toast('✓ KML exportado','ty');
 }
 
@@ -6820,7 +6837,7 @@ function printCroqui(expList){
 
   var html = '<!DOCTYPE html><html lang="pt-BR"><head>'
     + '<meta charset="UTF-8">'
-    + '<title>Croqui — AgroLayout</title>'
+    + '<title>' + xe(nomeAuto(eList.length>1?'Croquis':'Croqui', eList)) + '</title>'   // (v60) vira o nome do PDF
     + '<style>'
     + 'body{font-family:Arial,sans-serif;font-size:11px;margin:16px;color:#111}'
     + 'h1{font-size:15px;color:#1e4d2b;margin-bottom:2px}'
@@ -7041,7 +7058,7 @@ function exportGeoJSONExps(){
   };
   var a=document.createElement('a');
   a.href='data:application/geo+json;charset=utf-8,'+encodeURIComponent(JSON.stringify(gj,null,2));
-  a.download='experimentos_agrolayout.geojson';
+  a.download=nomeAuto('Experimentos',exps)+'.geojson';
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   toast('✓ GeoJSON exportado! ('+features.length+' parcelas)');
 }
@@ -7080,7 +7097,7 @@ function exportKMLExps(){
     kml+='</Folder>\n';
   });
   kml+='</Document></kml>';
-  dl('experimentos.kml',kml,'application/vnd.google-earth.kml+xml');
+  dl(nomeAuto('Experimentos',exps)+'.kml',kml,'application/vnd.google-earth.kml+xml');
   toast('✓ KML exportado','ty');
 }
 
@@ -7093,7 +7110,7 @@ function exportCSV(){
       rows.push([p.exp,p.bloco,p.trat_idx,'"'+p.trat_nome+'"',c[1].toFixed(7),c[0].toFixed(7)].join(','));
     });
   });
-  dl('parcelas_gps.csv',rows.join('\n'),'text/csv');
+  dl(nomeAuto('Parcelas GPS',exps)+'.csv',rows.join('\n'),'text/csv');
   toast('✓ CSV exportado!');
 }
 
@@ -7781,7 +7798,7 @@ function histExport() {
   });
   var a = document.createElement('a');
   a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(rows.join('\n'));
-  a.download = 'historico_ensaios.csv';
+  a.download = nomeAuto('Histórico de ensaios')+'.csv';
   a.click();
   toast('✓ Histórico exportado!');
 }
