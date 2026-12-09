@@ -1291,6 +1291,9 @@ body.sol .nav-next{color:#fff!important}
     <div class="side-scroll">
       <div class="sec">
         <div class="sec-title">Variáveis Avaliadas</div>
+        <div id="var-exp-box" style="margin-bottom:6px;display:none">
+          <select id="var-exp-sel" class="ep-inp" onchange="varsVerExp(this.value)" style="width:100%;font-weight:600;color:var(--grn)" title="Ver as variáveis de qual experimento"></select>
+        </div>
         <div id="var-list"></div>
       </div>
       <div class="sec">
@@ -1307,6 +1310,9 @@ body.sol .nav-next{color:#fff!important}
             </select>
           </div>
           <input type="number" id="v-sub" value="1" min="1" max="20" placeholder="Nº sub-amostras">
+          <label id="v-soexp-box" style="display:none;align-items:center;gap:6px;font-size:11px;color:var(--mut);cursor:pointer">
+            <input type="checkbox" id="v-soexp" style="width:auto;margin:0"><span id="v-soexp-lbl">Só para este experimento</span>
+          </label>
           <button class="btn btn-grn" onclick="addVar()">＋ Adicionar</button>
         </div>
       </div>
@@ -4196,6 +4202,9 @@ function importarGuia(){
    como antes. Momento, data prevista e método ficam em exp.guia.av. */
 function guiaAplicarAvaliacoes(e,d){
   var L=(d&&Array.isArray(d.avaliacoes))?d.avaliacoes:[], ids=[], av={}, novas=0, cortadas=0;
+  // (v60) só reaproveita variáveis que já eram DESTE experimento (reimportação do mesmo ensaio).
+  // Ensaios diferentes (ex.: feijão e soja) nunca dividem a mesma variável, mesmo com nome igual.
+  var prev=(e.guia&&Array.isArray(e.guia.varIds))?e.guia.varIds.slice():[];
   L.forEach(function(a,i){
     if(!a) return;
     var tipo=(['uni','sub','data','txt'].indexOf(a.tipo)>=0)?a.tipo:'uni';
@@ -4203,7 +4212,7 @@ function guiaAplicarAvaliacoes(e,d){
     if(tipo==='sub'){ sub=parseInt(a.sub,10)||1; if(sub>20){ sub=20; cortadas++; } if(sub<2) tipo='uni'; }
     if(tipo!=='sub') sub=1;
     var nome=String(a.nome||a.cod||('Avaliação '+(i+1))).trim(), un=String(a.un||'').trim(), cod=String(a.cod||'').trim();
-    var v=vars.find(function(x){ return x.guia && x.name===nome && (x.unit||'')===un && x.tipo===tipo && (parseInt(x.sub,10)||1)===sub; });
+    var v=vars.find(function(x){ return x.guia && prev.indexOf(x.id)>=0 && ids.indexOf(x.id)<0 && x.name===nome && (x.unit||'')===un && x.tipo===tipo && (parseInt(x.sub,10)||1)===sub; });
     if(!v){ v={id:nextVarId++, name:nome, unit:un, tipo:tipo, sub:sub, guia:true}; vars.push(v); novas++; }
     if(cod) v.cod=cod;
     if(a.metodo) v.metodo=String(a.metodo);
@@ -4218,15 +4227,21 @@ function guiaAplicarAvaliacoes(e,d){
   return {total:ids.length, novas:novas, cortadas:cortadas};
 }
 /* variáveis que valem para um experimento: as do guia (se houver), depois as criadas à mão */
+/* (v60) variável manual vale para todos, a não ser que tenha soExps (lista de experimentos) */
+function _varManNoExp(v,exp){ return !v.soExps || !v.soExps.length || !!(exp && v.soExps.indexOf(exp.id)>=0); }
 function varsDoExp(exp){
-  var man=vars.filter(function(v){ return !v.guia; });
+  var man=vars.filter(function(v){ return !v.guia && _varManNoExp(v,exp); });
   var g=(exp&&exp.guia&&Array.isArray(exp.guia.varIds))?exp.guia.varIds:null;
   if(!g) return man;
   return g.map(function(id){ return vars.find(function(v){ return v.id===id; }); }).filter(Boolean).concat(man);
 }
 /* nomes de experimentos que usam uma variável do guia (para o painel de variáveis) */
 function _expsDaVar(id){
-  return exps.filter(function(e){ return e.guia&&Array.isArray(e.guia.varIds)&&e.guia.varIds.indexOf(id)>=0; }).map(function(e){ return e.name; });
+  var v=vars.find(function(x){ return x.id===id; });
+  return exps.filter(function(e){
+    if(e.guia&&Array.isArray(e.guia.varIds)&&e.guia.varIds.indexOf(id)>=0) return true;
+    return !!(v&&!v.guia&&v.soExps&&v.soExps.indexOf(e.id)>=0);
+  }).map(function(e){ return e.name; });
 }
 /* nome de aba do Excel sem caracteres proibidos (\ / ? * [ ] : e apóstrofo, que quebra as fórmulas) */
 function _abaNome(s){ return String(s==null?'':s).replace(/[\\\/\?\*\[\]:']/g,' '); }
@@ -5426,6 +5441,7 @@ function duplicateExp(id){
   newExp_.cultura       = orig.cultura || '';
   if(orig.guia&&Array.isArray(orig.guia.varIds)) newExp_.guia={codigo:'', varIds:orig.guia.varIds.slice(), av:JSON.parse(JSON.stringify(orig.guia.av||{})), fen:orig.guia.fen?JSON.parse(JSON.stringify(orig.guia.fen)):undefined};   // (v59)
 
+  vars.forEach(function(v){ if(!v.guia&&v.soExps&&v.soExps.indexOf(orig.id)>=0) v.soExps.push(newExp_.id); });   // (v60)
   exps.push(newExp_);
   activeExp = newExp_.id;
 
@@ -5490,6 +5506,7 @@ function toggleB1(id){
 }
 
 function renderExpList() {
+  setTimeout(_varsSeVisivel,0);   // (v60) aba Variáveis acompanha o experimento ativo
   var el=document.getElementById('exp-list');
   if(!exps.length){el.innerHTML='<div class="empty">Nenhum experimento ainda</div>';return;}
   snapshotState();
@@ -5842,12 +5859,62 @@ var vars = [];
 var nextVarId = 1;
 var _dirtyFlag = false;  // true = há alterações não salvas
 
+function _varsSeVisivel(){ try{ var p3=document.getElementById('p3'); if(p3&&p3.style.display!=='none') renderVars(); }catch(e){} }
+var _varsTodas=false;   // (v60) aba Variáveis: false = só as do experimento escolhido; true = todas do projeto
+function _varsExpAtual(){
+  if(_varsTodas||!exps.length) return null;
+  return getExp(activeExp)||exps[0];
+}
+function varsVerExp(val){
+  if(val==='__todas'){ _varsTodas=true; }
+  else{
+    _varsTodas=false;
+    var e=exps.find(function(x){ return String(x.id)===String(val); });
+    if(e&&e.id!==activeExp) selectExp(e.id);
+  }
+  renderVars();
+}
 function renderVars(){
   var el=document.getElementById('var-list');
   var qa=function(x){ return xe(x).replace(/"/g,'&quot;'); };
-  el.innerHTML=vars.map(function(v){
-    var ex=v.guia?_expsDaVar(v.id):null;
-    return '<div class="var-item"'+(v.guia?' style="flex-wrap:wrap"':'')+'>'+
+  var exp=_varsExpAtual();
+  // seletor do experimento
+  var box=document.getElementById('var-exp-box'), sel=document.getElementById('var-exp-sel');
+  if(box&&sel){
+    box.style.display=exps.length?'':'none';
+    sel.innerHTML=exps.map(function(e){
+      return '<option value="'+qa(String(e.id))+'"'+(exp&&exp.id===e.id?' selected':'')+'>'+xe(e.name)+(e.cultura?' · '+xe(e.cultura):'')+'</option>';
+    }).join('')+'<option value="__todas"'+(exp?'':' selected')+'>Todas as variáveis do projeto</option>';
+  }
+  // "só para este experimento" no formulário de adicionar
+  var ckBox=document.getElementById('v-soexp-box'), ck=document.getElementById('v-soexp'), ckL=document.getElementById('v-soexp-lbl');
+  if(ckBox&&ck&&ckL){
+    ckBox.style.display=(exp&&exps.length>1)||(exp&&exp.guia&&Array.isArray(exp.guia.varIds))?'flex':'none';
+    if(exp){
+      ckL.textContent='Só para '+exp.name;
+      if(ck.dataset.exp!==String(exp.id)){ ck.checked=!!(exp.guia&&Array.isArray(exp.guia.varIds)); ck.dataset.exp=String(exp.id); }
+    }
+  }
+  var lista=exp?varsDoExp(exp):vars;
+  if(!lista.length){
+    el.innerHTML='<div style="font-size:11px;color:var(--mut);padding:4px 0">'+(exp?'Nenhuma variável em <b>'+xe(exp.name)+'</b>. Importe as avaliações do Guia de Ensaios ou adicione abaixo.':'Nenhuma variável no projeto.')+'</div>';
+    return;
+  }
+  el.innerHTML=lista.map(function(v){
+    var ex=_expsDaVar(v.id), rod='';
+    if(v.guia){
+      var avE=exp&&exp.guia&&exp.guia.av&&exp.guia.av[v.id], cod=(avE&&avE.cod)||v.cod||'';
+      var outros=exp?ex.filter(function(n){ return n!==exp.name; }):ex;
+      rod='📋 Guia de Ensaios'+(cod?' · '+xe(cod):'')+
+        (exp?(outros.length?' · ⚠ também em: '+xe(outros.join(', ')):''):' · '+(ex.length?xe(ex.join(', ')):'sem experimento'));
+    } else if(v.soExps&&v.soExps.length){
+      rod='📌 Só em: '+(ex.length?xe(ex.join(', ')):'nenhum experimento')+
+        (exp?' · <a href="#" onclick="varEscopo('+v.id+',\'todos\');return false" style="color:var(--grn)">valer para todos</a>':'');
+    } else if(exps.length>1){
+      rod='🌐 Vale para todos os experimentos'+
+        (exp?' · <a href="#" onclick="varEscopo('+v.id+',\'so\');return false" style="color:var(--grn)">só para '+xe(exp.name)+'</a>':'');
+    }
+    return '<div class="var-item"'+(rod?' style="flex-wrap:wrap"':'')+'>'+
       '<input class="var-name" type="text" value="'+qa(v.name)+'" onchange="updVar('+v.id+',\'name\',this.value)">'+
       '<div class="var-meta">'+
         '<input class="var-unit" type="text" value="'+qa(v.unit)+'" placeholder="unid." onchange="updVar('+v.id+',\'unit\',this.value)">'+
@@ -5859,30 +5926,68 @@ function renderVars(){
         '</select>'+
         (v.tipo==='sub'?'<input class="var-sub" type="number" value="'+v.sub+'" min="1" max="20" onchange="updVar('+v.id+',\'sub\',parseInt(this.value))" title="Nº sub-amostras">':'')+
       '</div>'+
-      '<button class="del-btn" onclick="delVar('+v.id+')">✕</button>'+
-      (v.guia?'<div style="flex-basis:100%;font-size:9px;color:var(--mut);margin-top:2px">📋 Guia de Ensaios'+(v.cod?' · '+xe(v.cod):'')+' · '+(ex.length?xe(ex.join(', ')):'sem experimento')+'</div>':'')+
+      '<button class="del-btn" onclick="delVar('+v.id+')" title="'+(exp?'Tirar deste experimento':'Excluir do projeto')+'">✕</button>'+
+      (rod?'<div style="flex-basis:100%;font-size:9px;color:var(--mut);margin-top:2px">'+rod+'</div>':'')+
       '</div>';
   }).join('');
 }
 
 function updVar(id,key,val){var v=vars.find(function(x){return x.id===id;});if(v){v[key]=val;renderVars();autoSaveProject();}}
+/* (v60) com um experimento escolhido, o ✕ tira a variável só dele; em "Todas", exclui do projeto */
 function delVar(id){
-  snapshotState();vars=vars.filter(function(v){return v.id!==id;});renderVars();autoSaveProject();}
+  var v=vars.find(function(x){ return x.id===id; }); if(!v) return;
+  var exp=_varsExpAtual();
+  if(exp){
+    if(v.guia&&exp.guia&&Array.isArray(exp.guia.varIds)&&exp.guia.varIds.indexOf(id)>=0){
+      snapshotState();
+      exp.guia.varIds=exp.guia.varIds.filter(function(x){ return x!==id; });
+      if(exp.guia.av) delete exp.guia.av[id];
+      if(!_expsDaVar(id).length) vars=vars.filter(function(x){ return x.id!==id; });
+      renderVars(); autoSaveProject(); return;
+    }
+    if(!v.guia&&v.soExps&&v.soExps.length>1&&v.soExps.indexOf(exp.id)>=0){
+      snapshotState();
+      v.soExps=v.soExps.filter(function(x){ return x!==exp.id; });
+      renderVars(); autoSaveProject(); return;
+    }
+    if(!v.guia&&!(v.soExps&&v.soExps.length)&&exps.length>1&&
+       !confirm('"'+v.name+'" vale para TODOS os experimentos.\n\nOK: excluir de todos.\nCancelar: manter (para tirar só de um, use "só para…" no experimento que deve ficar com ela).')) return;
+  }
+  snapshotState();
+  vars=vars.filter(function(x){ return x.id!==id; });
+  exps.forEach(function(e){
+    if(e.guia&&Array.isArray(e.guia.varIds)){ e.guia.varIds=e.guia.varIds.filter(function(x){ return x!==id; }); if(e.guia.av) delete e.guia.av[id]; }
+  });
+  renderVars(); autoSaveProject();
+}
+/* (v60) variável manual: só para o experimento escolhido ou para todos */
+function varEscopo(id,modo){
+  var v=vars.find(function(x){ return x.id===id; }), exp=_varsExpAtual(); if(!v||v.guia) return;
+  if(modo==='so'){
+    if(!exp) return;
+    if(exps.length>1&&!confirm('"'+v.name+'" vai aparecer só em '+exp.name+'.\nNos outros experimentos ela some da lista (dados já coletados não são apagados).\n\nContinuar?')) return;
+    snapshotState(); v.soExps=[exp.id];
+  } else { snapshotState(); delete v.soExps; }
+  renderVars(); autoSaveProject();
+}
 function addVar(){
   var nm=document.getElementById('v-name').value.trim();
   if(nm) snapshotState();
   if(!nm){toast('Digite o nome','ty');return;}
-  vars.push({id:nextVarId++,name:nm,
+  var _e=_varsExpAtual(), _ck=document.getElementById('v-soexp'), _so=!!(_e&&_ck&&_ck.checked&&document.getElementById('v-soexp-box').style.display!=='none');
+  var nv={id:nextVarId++,name:nm,
     unit:document.getElementById('v-unit').value.trim(),
     sub:(document.getElementById('v-tipo').value==='data'?1:(parseInt(document.getElementById('v-sub').value)||1)),
-    tipo:document.getElementById('v-tipo').value});
+    tipo:document.getElementById('v-tipo').value};
+  if(_so) nv.soExps=[_e.id];
+  vars.push(nv);
   document.getElementById('v-name').value='';
   document.getElementById('v-unit').value='';
   document.getElementById('v-sub').value='1';
   renderVars();
   autoSaveProject();
   _dirtyFlag = true;
-  toast('✓ Variável adicionada');
+  toast('✓ Variável adicionada'+(_so?' em '+_e.name:''));
 }
 
 function debugExport(){
@@ -10151,10 +10256,11 @@ function desenharParcelas(res, exp){
 
 function lancarNoCaderno(res, exp){
   var nome='NDVI '+brData(res.data);
-  var v=(window.vars||[]).find(function(x){ return x.name===nome; });
+  var v=(window.vars||[]).find(function(x){ return x.name===nome && !x.guia && x.soExps && x.soExps.indexOf(exp.id)>=0; })
+       ||(window.vars||[]).find(function(x){ return x.name===nome && !x.guia && !(x.soExps&&x.soExps.length); });
   if(!v){
     try{ snapshotState(); }catch(e){}
-    v={id:window.nextVarId++, name:nome, unit:'', sub:1, tipo:'uni'};
+    v={id:window.nextVarId++, name:nome, unit:'', sub:1, tipo:'uni', soExps:[exp.id]};   // (v60) só deste experimento
     window.vars.push(v);
   }
   var n=0;
@@ -10998,7 +11104,7 @@ window.eqRotearArquivo=function(obj, nome){
 
 /* ───────────── modo colaborador: croqui travado ───────────── */
 var BLOQ=['startTool','addExp','deleteExp','duplicateExp','novoSorteio','doRandomize','setSemente','onField','onFieldN','onFieldF',
-  'onAngle','onExpName','onTratName','addVar','updVar','delVar','deleteArea','saveArea','editArea','importGJ','blMover','blGirar',
+  'onAngle','onExpName','onTratName','addVar','updVar','delVar','varEscopo','deleteArea','saveArea','editArea','importGJ','blMover','blGirar',
   'trMover','trGirar','trJuntar','trTirarCarreador','trArranjo','encaixarNoTalhao','ordemAplicar','importarGuia','abrirSorteioModal',
   'aplicarSorteioManual','limparSorteioManual','onFatA','onFatB','abrirFatNomes','aplicarFatNomes','onPartesN','onPartesTam',
   'undo','usarModelo','toggleB1','_blArrastar','_trArrastar'];
