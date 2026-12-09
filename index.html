@@ -6083,16 +6083,19 @@ function _xlfnPrefixo(wb){
 }
 // (v57) modo 'campo' (padrão): identificação, croqui e fichas de coleta.
 //       modo 'analise': identificação, dados por parcela, resumo por tratamento e ANOVA.
-function exportXLSX(prefixoAno, parcIni, modo){
+// (v61) opc = {silencioso:true, exp:<experimento>, pronto:function(blob,nome){}} gera sem baixar (planilha automática do Drive)
+function exportXLSX(prefixoAno, parcIni, modo, opc){
   var _analise = (modo==='analise');
+  opc = opc || null;
   prefixoAno = prefixoAno||new Date().getFullYear().toString().slice(-2);
   parcIni    = parcIni||1;
-  toast('Gerando planilha... aguarde','');
-  if(!exps.length){toast('Adicione experimentos primeiro','ty');return;}
+  if(!opc || !opc.silencioso) toast('Gerando planilha... aguarde','');
+  if(!exps.length){ if(!opc || !opc.silencioso) toast('Adicione experimentos primeiro','ty'); return; }
 
   // Gera apenas para o experimento selecionado
   var _allExps = exps;
-  var _selExp  = getExp(activeExp) || exps[0];
+  var _selExp  = (opc && opc.exp) || getExp(activeExp) || exps[0];
+  if(!opc && typeof window.gdNumeracao==='function'){ try{ window.gdNumeracao(_selExp.id, prefixoAno, parcIni); }catch(eN){} }
   exps = [_selExp];
 
   try {
@@ -6749,10 +6752,15 @@ function exportXLSX(prefixoAno, parcIni, modo){
       XLSX.utils.book_append_sheet(wb, wsAn, sheetName);
     });
 
-    var a     = document.createElement('a');
-    a.href    = url;
     // Nome do arquivo: caderno_<nome_experimento>.xlsx (sanitiza chars inválidos)
     var safeName = (_selExp.name||'experimento').replace(/[^a-zA-Z0-9_\u00C0-\u017F-]+/g,'_').slice(0,60);
+    if(opc && typeof opc.pronto==='function'){   // (v61) sem download: devolve o arquivo
+      URL.revokeObjectURL(url);
+      opc.pronto(blob, (_analise?'analise_':'caderno_')+safeName+'.xlsx');
+      return;
+    }
+    var a     = document.createElement('a');
+    a.href    = url;
     a.download= (_analise?'analise_':'caderno_')+safeName+'.xlsx';
     document.body.appendChild(a);
     a.click();
@@ -6761,8 +6769,8 @@ function exportXLSX(prefixoAno, parcIni, modo){
     setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
     toast(_analise?'✓ Planilha de análise exportada!':'✓ Caderno de campo exportado!');
   } catch(e) {
-    toast('Erro ao gerar planilha: '+e.message,'tr');
-    console.error(e);
+    if(opc && opc.silencioso){ if(typeof opc.erro==='function') opc.erro(e); console.warn('planilha automática:', e); }
+    else { toast('Erro ao gerar planilha: '+e.message,'tr'); console.error(e); }
   } finally {
     // Restaura a lista completa de experimentos
     exps = _allExps;
@@ -12280,7 +12288,7 @@ function criarEnsaio(nome){
       return p.then(function(){ return criarPasta(SUBS[k], f.id).then(function(s){ rec.sub[k]=s.id; }); });
     }, Promise.resolve()).then(function(){
       ST.mapas[mid]=rec; gravar();
-      return salvarProjeto(true).then(function(){ return rec; });
+      return salvarProjeto(true).then(function(){ return atualizarPlanilhas(rec, true); }).then(function(){ return rec; });
     });
   });
 }
@@ -12325,11 +12333,61 @@ function agendar(){
   if(ST.auto===false) return;
   clearTimeout(_timer); _timer=setTimeout(tentar, 15000);
 }
-function tentar(){
+/* ciclo automático: projeto (se mudou) → planilha de cada experimento (se os dados mudaram) → fotos novas */
+var _ciclo=null;
+function tentar(forcar){
   var rec=lig();
-  if(!rec || !rec.pend || rec.conflito || ST.auto===false || !navigator.onLine || !tokOk() || _salvando){ mostrar(); return; }
-  salvarProjeto(false).catch(function(e){ console.warn('Drive:', e.message); });
+  if(!rec || rec.conflito || (ST.auto===false && !forcar) || !navigator.onLine || !tokOk() || _salvando || _ciclo){ mostrar(); return _ciclo || Promise.resolve(); }
+  _ciclo=(rec.pend ? salvarProjeto(!!forcar) : Promise.resolve())
+    .then(function(){ return atualizarPlanilhas(rec, !!forcar); })
+    .then(function(){ return enviarFotos(); })
+    .catch(function(e){ console.warn('Drive:', e.message); if(forcar) throw e; });
+  var fim=function(){ _ciclo=null; mostrar(); };
+  _ciclo.then(fim, fim);
+  return _ciclo;
 }
+
+/* ───────────── planilha (caderno com os dados) de cada experimento ───────────── */
+var PLAN_MIN=4*60*1000;   // no máximo uma atualização a cada 4 min por experimento (economiza dados no campo)
+function hashTxt(t){ var h=5381; for(var i=0;i<t.length;i++){ h=((h<<5)+h+t.charCodeAt(i))|0; } return (h>>>0).toString(36)+'_'+t.length; }
+function assinaturaExp(e){
+  var c={}; try{ c=coletaLoad(); }catch(x){}
+  var pref=e.id+'_B', part={};
+  Object.keys(c).forEach(function(k){ if(k.indexOf(pref)===0) part[k]=c[k]; });
+  var vs=[]; try{ vs=varsDoExp(e).map(function(v){ return [v.id, v.name, v.unit, v.tipo, v.sub]; }); }catch(x){}
+  return hashTxt(JSON.stringify([part, vs, e.name, e.tratNames, e.allocs, e.nBlocos, e.nTrat, (ST.cadNum||{})[e.id]||null]));
+}
+function gerarPlanilha(e){
+  return new Promise(function(res, rej){
+    var n=(ST.cadNum||{})[e.id]||{};
+    exportXLSX(n.ano||null, n.ini||null, 'campo', {silencioso:true, exp:e, pronto:function(blob, nome){ res({blob:blob, nome:nome}); }, erro:rej});
+    setTimeout(function(){ rej(new Error('a planilha de '+e.name+' não foi gerada')); }, 30000);
+  });
+}
+function atualizarPlanilhas(rec, forcar){
+  if(!rec || ST.cad===false || typeof exportXLSX!=='function') return Promise.resolve(0);
+  rec.cadHash=rec.cadHash||{}; rec.cadTs=rec.cadTs||{};
+  var agora=Date.now(), n=0, adiadas=false;
+  var lista=(window.exps||[]).filter(function(e){
+    var h=assinaturaExp(e);
+    if(rec.cadHash[e.id]===h) return false;
+    if(!forcar && rec.cadTs[e.id] && agora-rec.cadTs[e.id] < PLAN_MIN){ adiadas=true; return false; }
+    e._gdHash=h; return true;
+  });
+  if(!lista.length){ rec.planPend=adiadas; gravar(); return Promise.resolve(0); }
+  rec.planPend=true; gravar(); mostrar();
+  return sub(rec, 'cadernos').then(function(pid){
+    return lista.reduce(function(p, e){
+      return p.then(function(){ return gerarPlanilha(e); }).then(function(f){ return enviarPorCima(f.nome, f.blob, pid); })
+        .then(function(){ rec.cadHash[e.id]=e._gdHash; rec.cadTs[e.id]=Date.now(); rec.planUlt=new Date().toISOString(); n++; gravar(); });
+    }, Promise.resolve());
+  }).then(function(){
+    rec.planPend=(window.exps||[]).some(function(e){ return rec.cadHash[e.id]!==assinaturaExp(e); }); gravar();
+    return n;
+  });
+}
+/* guarda a numeração usada no último caderno exportado à mão, para a planilha automática sair igual */
+window.gdNumeracao=function(expId, ano, ini){ ST.cadNum=ST.cadNum||{}; ST.cadNum[expId]={ano:ano, ini:ini}; gravar(); };
 function aplicarAqui(proj){
   _aplicando=true;
   try{
@@ -12498,27 +12556,44 @@ function compartilharEquipe(emails){
 /* ───────────── fotos e cadernos ───────────── */
 function nomeFoto(m){
   var e=(window.exps||[]).filter(function(x){ return x.id===m.expId; })[0];
-  return slug(e ? e.name : 'exp')+(m.b?'_B'+m.b:'')+(m.t?'_T'+m.t:'')+(m.manejoId?'_manejo':'')+'_'+String(m.ts||'').replace(/[^0-9]/g,'').slice(0,12)+'_'+m.id+'.jpg';
+  var trat=(e && m.t && e.tratNames && e.tratNames[m.t-1]) ? '_'+slug(e.tratNames[m.t-1]).slice(0,25) : '';
+  var ts=String(m.ts||''), dt=ts.slice(0,10)+(ts.length>15?'_'+ts.slice(11,16).replace(':','h'):'');
+  return (m.manejoId?'Manejo':(m.b?'B'+m.b:'')+(m.t?'_T'+m.t:'')+trat)+'_'+dt+(m.leg?'_'+slug(m.leg).slice(0,30):'')+'_'+String(m.id).slice(-5)+'.jpg';
+}
+function pastaFotosExp(rec, expId){
+  rec.fotoDirs=rec.fotoDirs||{};
+  if(rec.fotoDirs[expId]) return Promise.resolve(rec.fotoDirs[expId]);
+  var e=(window.exps||[]).filter(function(x){ return x.id===expId; })[0];
+  var nome=e ? String(e.name||'Experimento').replace(/[\/\\]+/g,'-') : 'Outras fotos';
+  return sub(rec, 'fotos').then(function(pid){
+    return filhos(pid, "mimeType='"+FOLDER+"' and name='"+aspas(nome)+"'").then(function(a){
+      return a.length ? a[0].id : criarPasta(nome, pid).then(function(f){ return f.id; });
+    });
+  }).then(function(id){ rec.fotoDirs[expId]=id; gravar(); return id; });
+}
+function fotosPendentes(){
+  var rec=lig(), F=window._eq && window._eq.fotos;
+  if(!rec || !F) return Promise.resolve([]);
+  return F.doProjeto().then(function(ms){ var up=rec.fotosUp||{}; return ms.filter(function(m){ return !up[m.id]; }); });
 }
 function enviarFotos(){
   var rec=lig(), F=window._eq && window._eq.fotos;
   if(!rec || !F) return Promise.resolve(0);
-  return sub(rec, 'fotos').then(function(pid){
-    return F.doProjeto().then(function(ms){
-      rec.fotosUp=rec.fotosUp||{};
-      var novas=ms.filter(function(m){ return !rec.fotosUp[m.id]; }), n=0;
-      if(!novas.length) return 0;
-      msg('Enviando '+novas.length+' foto(s) para o Drive…', null, 4000);
-      return novas.reduce(function(p, m){
-        return p.then(function(){ return F.img(m.id); }).then(function(data){
-          if(!data) return;
-          return fetch(data).then(function(r){ return r.blob(); }).then(function(bl){ return enviar(nomeFoto(m), bl, pid, null); })
-            .then(function(){ rec.fotosUp[m.id]=1; n++; gravar(); });
-        });
-      }, Promise.resolve()).then(function(){ return n; });
-    });
+  return fotosPendentes().then(function(novas){
+    rec.fotosUp=rec.fotosUp||{}; var n=0;
+    rec.fotosPend=novas.length; gravar();
+    if(!novas.length) return 0;
+    return novas.reduce(function(p, m){
+      return p.then(function(){ return F.img(m.id); }).then(function(data){
+        if(!data){ rec.fotosUp[m.id]=1; gravar(); return; }
+        return Promise.all([pastaFotosExp(rec, m.expId), fetch(data).then(function(r){ return r.blob(); })])
+          .then(function(x){ return enviar(nomeFoto(m), x[1], x[0], null); })
+          .then(function(){ rec.fotosUp[m.id]=1; rec.fotosPend=Math.max(0,(rec.fotosPend||1)-1); n++; gravar(); mostrar(); });
+      });
+    }, Promise.resolve()).then(function(){ if(n) msg('☁️ '+n+' foto(s) na pasta Fotos do Drive', null, 3500); return n; });
   });
 }
+function fotoNova(){ var rec=lig(); if(!rec) return; rec.fotosPend=(rec.fotosPend||0)+1; gravar(); mostrar(); clearTimeout(fotoNova._t); fotoNova._t=setTimeout(function(){ tentar(); }, 4000); }
 window.gdCopiar=function(nome, blob, k){
   var rec=lig(); if(!rec || ST.cad===false) return;
   if(!tokOk()){ msg('Não foi para o Drive: toque em ☁️ e em Entrar', 'ty', 5000); return; }
@@ -12554,7 +12629,7 @@ function mostrar(){
   b.classList.remove('ok','pend','err');
   if(rec){
     if(rec.conflito || (rec.erro && !rec.pend)) b.classList.add('err');
-    else if(rec.pend) b.classList.add(tokOk() ? 'pend' : 'err');
+    else if(rec.pend || rec.planPend || rec.fotosPend) b.classList.add(tokOk() ? 'pend' : 'err');
     else b.classList.add('ok');
   }
   b.title = !rec ? 'Google Drive: ligar este mapa a uma pasta' :
@@ -12608,7 +12683,7 @@ function abrirPainel(soAtualizar){
   } else if(!rec){
     /* mapa sem pasta */
     h+='<div class="agx-sec"><div class="agx-ttl">Criar a pasta deste mapa no Drive</div>'+
-       '<div class="agx-note" style="margin:0 0 6px">Cria <b>AgroLayout / nome / Projeto · Coletas da equipe · Fotos · Cadernos</b> e passa a salvar o projeto lá.</div>'+
+       '<div class="agx-note" style="margin:0 0 6px">Cria <b>AgroLayout / nome / Projeto · Coletas da equipe · Fotos · Cadernos</b>. Depois disso, o projeto, a planilha de cada experimento (com os dados lançados) e as fotos vão sozinhos para lá.</div>'+
        '<div class="agx-row"><input class="agx-inp" id="gd-nome" style="flex:1" value="'+esc(mapaNome())+'" placeholder="Ex.: 2026-02-001 Feijão 2026-27"></div>'+
        '<div class="gd-row"><button class="agx-btn pri" id="gd-criar"'+(tokOk()?'':' disabled')+'>☁️ Criar pasta e salvar</button></div></div>';
     h+='<div class="agx-sec"><div class="agx-ttl">Abrir um ensaio que já está no Drive</div>'+
@@ -12626,8 +12701,10 @@ function abrirPainel(soAtualizar){
        '<button class="agx-btn pri" id="gd-salvar"'+(tokOk()?'':' disabled')+'>'+(rec.conflito?'⬆️ Manter a deste aparelho':'⬆️ Salvar agora')+'</button></div>'+
        '<div class="gd-row"><button class="agx-btn" id="gd-baixar"'+(tokOk() && rec.projFile?'':' disabled')+'>⬇️ '+(rec.conflito?'Usar a do Drive':'Trazer a versão do Drive')+'</button>'+
        '<button class="agx-btn" id="gd-fotos"'+(tokOk()?'':' disabled')+'>📷 Enviar fotos</button></div>'+
-       '<label class="agx-chk" style="margin-top:8px"><input type="checkbox" id="gd-auto"'+(ST.auto===false?'':' checked')+'> Salvar sozinho a cada alteração (aguarda internet)</label>'+
-       '<label class="agx-chk"><input type="checkbox" id="gd-cad"'+(ST.cad===false?'':' checked')+'> Guardar uma cópia dos cadernos exportados em "Cadernos"</label></div>';
+       '<div class="gd-st" style="margin-top:8px">📋 Planilhas (Cadernos): '+(ST.cad===false?'desligadas':(rec.planUlt?'atualizadas em '+brDH(rec.planUlt):'ainda não geradas')+(rec.planPend?' · <b style="color:#e3b341">dados novos esperando</b>':''))+'<br>'+
+       '📷 Fotos: '+(Object.keys(rec.fotosUp||{}).length)+' no Drive'+(rec.fotosPend?' · <b style="color:#e3b341">'+rec.fotosPend+' esperando</b>':'')+'</div>'+
+       '<label class="agx-chk" style="margin-top:8px"><input type="checkbox" id="gd-auto"'+(ST.auto===false?'':' checked')+'> Salvar sozinho: projeto, fotos e planilhas (aguarda internet)</label>'+
+       '<label class="agx-chk"><input type="checkbox" id="gd-cad"'+(ST.cad===false?'':' checked')+'> Manter em "Cadernos" a planilha de cada experimento com os dados lançados</label></div>';
     if(p==='coord'){
       h+='<div class="agx-sec"><div class="agx-ttl">Equipe</div>'+
          '<div class="agx-note" style="margin:0 0 6px">"📦 Enviar pacote à equipe" grava o pacote na pasta Projeto. Os colaboradores gravam as leituras em "Coletas da equipe".</div>'+
@@ -12659,12 +12736,15 @@ function abrirPainel(soAtualizar){
       });
     }).catch(falha);
   });
-  on('gd-salvar', function(bt){ ocupado(bt, 'Salvando…', salvarProjeto(true)).then(function(){ msg('✓ Projeto salvo no Drive'); abrirPainel(true); }).catch(falha); });
+  on('gd-salvar', function(bt){
+    var r=lig(); if(r) r.pend=true;
+    ocupado(bt, 'Salvando projeto, planilhas e fotos…', tentar(true)).then(function(){ msg('✓ Projeto, planilhas e fotos salvos no Drive', null, 4000); abrirPainel(true); }).catch(falha);
+  });
   on('gd-baixar', function(bt){
     if(!confirm('Trocar o que está neste aparelho pela versão do Drive?')) return;
     ocupado(bt, 'Baixando…', baixarDoDrive()).then(function(){ msg('✓ Versão do Drive aberta'); abrirPainel(true); }).catch(falha);
   });
-  on('gd-fotos', function(bt){ ocupado(bt, 'Enviando…', enviarFotos()).then(function(n){ msg(n ? '✓ '+n+' foto(s) enviadas para o Drive' : 'Nenhuma foto nova para enviar'); }).catch(falha); });
+  on('gd-fotos', function(bt){ ocupado(bt, 'Enviando…', enviarFotos()).then(function(n){ if(!n) msg('Nenhuma foto nova para enviar'); abrirPainel(true); }).catch(falha); });
   on('gd-receber', function(){ receberDoDrive(); });
   on('gd-pac', function(){ if(c && c.pacoteFile) atualizarPacote(); else abrirPacoteDoDrive(); });
   on('gd-lib', function(){ liberarColetas(); });
@@ -12685,7 +12765,7 @@ function abrirPainel(soAtualizar){
     }).catch(falha);
   });
   var ck=bg.querySelector('#gd-auto'); if(ck) ck.onchange=function(){ ST.auto=ck.checked; gravar(); if(ck.checked) tentar(); };
-  var ck2=bg.querySelector('#gd-cad'); if(ck2) ck2.onchange=function(){ ST.cad=ck2.checked; gravar(); };
+  var ck2=bg.querySelector('#gd-cad'); if(ck2) ck2.onchange=function(){ ST.cad=ck2.checked; gravar(); if(ck2.checked) tentar(); };
   on('gd-desligar', function(){
     if(!confirm('Desligar este mapa da pasta "'+rec.nome+'"? Nada é apagado.')) return;
     delete ST.mapas[mapaId()]; gravar(); mostrar(); abrirPainel(true);
@@ -12697,7 +12777,7 @@ window.gdAbrir=abrirPainel;
 window.gdReceber=receberDoDrive;
 window.gdAbrirPacote=abrirPacoteDoDrive;
 window.gdAtualizarPacote=function(){ var c=colabAtual(); if(c && c.pacoteFile){ atualizarPacote(); return true; } return false; };
-window._gd={estado:function(){ return ST; }, setTok:function(t, s){ tok=t; tokExp=Date.now()+(s||3600)*1000; }, salvar:salvarProjeto, tentar:tentar,
+window._gd={estado:function(){ return ST; }, setTok:function(t, s){ tok=t; tokExp=Date.now()+(s||3600)*1000; }, salvar:salvarProjeto, tentar:tentar, planilhas:function(f){ return atualizarPlanilhas(lig(), f); },
   criarEnsaio:criarEnsaio, abrirEnsaio:abrirEnsaioDoDrive, listar:listarEnsaios, receber:receberDoDrive, fotos:enviarFotos, compartilhar:compartilharEquipe, baixar:baixarDoDrive};
 
 window.addEventListener('load', function(){
@@ -12708,6 +12788,12 @@ window.addEventListener('load', function(){
       if(typeof orig==='function' && !orig._gd){
         var w=function(){ var r=orig.apply(this, arguments); try{ agendar(); }catch(e){} return r; };
         w._gd=true; window.autoSaveLastProject=w;
+      }
+      var F=window._eq && window._eq.fotos;
+      if(F && !F._gd){
+        var op=F.put;
+        F.put=function(meta){ var r=op.apply(F, arguments); Promise.resolve(r).then(function(){ try{ fotoNova(meta); }catch(e){} }, function(){}); return r; };
+        F._gd=true;
       }
       if(ambiente()==='web' && navigator.onLine) gis().then(prepCli).catch(function(){});
     }catch(e){ console.warn('drive init', e); }
