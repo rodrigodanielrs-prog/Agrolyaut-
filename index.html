@@ -4144,13 +4144,25 @@ function ordemPainel(e){
 /* ══════════════════════════════════════
    IMPORTAR CROQUI DO GUIA DE ENSAIOS (v48)
    ══════════════════════════════════════ */
+/* (v60) lê o .json do croqui do Guia. Se for o "arquivo do guia.json" (cópia de segurança do ensaio), avisa qual é o certo. */
+function _guiaLerArquivo(f, pronto){
+  var rd=new FileReader();
+  rd.onload=function(){
+    var d; try{ d=JSON.parse(rd.result); }catch(err){ toast('Arquivo inválido: escolha o "croqui AgroLayout.json" do Guia de Ensaios','tr',8000); return; }
+    if(d && d.tipo!=='guia-ensaios-croqui' && Array.isArray(d.trats) && Array.isArray(d.aval)){
+      toast('Este é o "arquivo do guia" (cópia de segurança do ensaio). Para o AgroLayout, escolha o "'+(d.codigo?d.codigo+' - ':'')+'croqui AgroLayout.json", que fica na mesma pasta.','tr',10000);
+      return;
+    }
+    pronto(d);
+  };
+  rd.onerror=function(){ toast('Não consegui ler o arquivo','tr'); };
+  rd.readAsText(f);
+}
 function importarGuia(){
   var inp=document.createElement('input'); inp.type='file'; inp.accept='.json,application/json';
   inp.onchange=function(){
     var f=inp.files[0]; if(!f) return;
-    var rd=new FileReader();
-    rd.onload=function(){
-      var d; try{ d=JSON.parse(rd.result); }catch(err){ toast('Arquivo inválido','tr'); return; }
+    _guiaLerArquivo(f, function(d){
       if(!d||d.tipo!=='guia-ensaios-croqui'||!d.blocos||!d.blocos.length){ toast('Este arquivo não é um croqui do Guia de Ensaios','tr'); return; }
       var nT=d.nTrat, ok=d.blocos.every(function(b){ return b.length===nT; });
       if(!ok){ toast('Blocos com número de parcelas diferente: confira o croqui no guia','tr'); return; }
@@ -4188,8 +4200,7 @@ function importarGuia(){
       if(avCarr) toast('✓ Croqui'+txAv+' importados: '+e.name+'. ⚠ '+avCarr,'ty',10000);
       else toast('✓ Croqui'+txAv+' importados: '+e.name+' ('+(nT*e.nBlocos)+' parcelas)'+(rAv&&rAv.cortadas?'. ⚠ '+rAv.cortadas+' avaliações com mais de 20 subamostras foram limitadas a 20':''),rAv&&rAv.cortadas?'ty':'',rAv?6000:undefined);
       setSt('Arraste o marcador para o talhão. Use Trechos para dividir e girar partes do croqui.', true);
-    };
-    rd.readAsText(f);
+    });
   };
   inp.click();
 }
