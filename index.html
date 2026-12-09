@@ -4121,6 +4121,7 @@ function ordemPlanilha(id){
   _xlfnPrefixo(wb);
   var out=XLSX.write(wb,{bookType:'xlsx',type:'array'}), blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), url=URL.createObjectURL(blob);
   var a=document.createElement('a'); a.href=url; a.download='ordem_plantio_'+String(e.name).replace(/[^\w\-]+/g,'_')+'.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+  try{ if(typeof window.gdCopiar==='function') window.gdCopiar(a.download, blob, 'cadernos'); }catch(eGd){}   // (v61)
   setTimeout(function(){ URL.revokeObjectURL(url); },2000);
   toast('✓ Planilha da ordem de plantio gerada');
 }
@@ -6755,6 +6756,7 @@ function exportXLSX(prefixoAno, parcIni, modo){
     a.download= (_analise?'analise_':'caderno_')+safeName+'.xlsx';
     document.body.appendChild(a);
     a.click();
+    try{ if(typeof window.gdCopiar==='function') window.gdCopiar(a.download, blob, 'cadernos'); }catch(eGd){}   // (v61)
     document.body.removeChild(a);
     setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
     toast(_analise?'✓ Planilha de análise exportada!':'✓ Caderno de campo exportado!');
@@ -11218,8 +11220,19 @@ function baixar(nome, blob){
   a.href=url; a.download=nome; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
 }
-/* resolve 'compartilhado' | 'baixado' | 'cancelado' */
+/* resolve 'drive' | 'compartilhado' | 'baixado' | 'cancelado' */
 function compartilhar(nome, blob, titulo){
+  // (v61) com o Google Drive ligado, pacote e coletas vão direto para a pasta do ensaio
+  try{
+    var dd=(typeof window.gdDestinoArquivo==='function') && window.gdDestinoArquivo(nome);
+    if(dd) return window.gdSalvarArquivo(nome, blob, dd).then(function(){ return 'drive'; }).catch(function(e){
+      msg('Não foi para o Drive ('+e.message+'). Enviando como arquivo.','ty',6000);
+      return compartilharArquivo(nome, blob, titulo);
+    });
+  }catch(e){}
+  return compartilharArquivo(nome, blob, titulo);
+}
+function compartilharArquivo(nome, blob, titulo){
   var C=window.Capacitor, P=C&&C.Plugins;
   var nativo=!!(C && (typeof C.isNativePlatform!=='function' || C.isNativePlatform()) && P && P.Filesystem && P.Share);
   if(nativo){
@@ -11290,13 +11303,15 @@ function abrirEquipe(){
        '<button class="agx-btn pri" id="eq-ativar">👥 Ativar trabalho em equipe</button></div>';
     h+='<div class="agx-sec"><div class="agx-ttl">Sou colaborador</div>'+
        '<div class="agx-note" style="margin:0 0 8px">Abra o pacote (<b>equipe_….json</b>) que o pesquisador enviou. Ele abre como um mapa separado e não mexe nos seus projetos.</div>'+
-       '<button class="agx-btn pri" id="eq-abrir-pac">📥 Abrir pacote do pesquisador</button></div>';
+       '<button class="agx-btn pri" id="eq-abrir-pac">📥 Abrir pacote do pesquisador</button>'+
+       '<button class="agx-btn" id="eq-abrir-drive" style="margin-left:6px">☁️ Pelo Drive</button></div>';
   } else if(isCoord()){
     var nL=EQ.lotes.filter(function(l){ return l.status!=='desfeito'; }).length;
     h+='<div class="agx-sec"><div class="agx-ttl">Equipe ativa — você é o pesquisador</div>'+
        '<div class="agx-card cur"><div class="agx-nm">'+esc(EQ.nome)+'</div><div class="agx-sub">Pacote versão '+(EQ.versao||0)+' · '+nL+' lote(s) recebido(s) · '+EQ.registro.length+' registro(s) no histórico</div></div>'+
        '<div class="eq-row" style="margin-top:6px"><button class="agx-btn pri" id="eq-pacote">📦 Enviar pacote à equipe</button>'+
-       '<button class="agx-btn pri" id="eq-receber">📥 Receber contribuições</button></div>'+
+       '<button class="agx-btn pri" id="eq-receber">📥 Receber contribuições</button>'+
+       '<button class="agx-btn" id="eq-receber-drive">☁️ Receber do Drive</button></div>'+
        '<div class="agx-note">Gere um novo pacote sempre que mudar o croqui ou as variáveis, ou para a equipe ver os dados já reunidos.</div></div>';
     h+='<div class="agx-sec"><div class="agx-ttl">Lotes recebidos</div>'+lotesHTML()+'</div>';
     h+='<div class="agx-sec"><div class="eq-row"><button class="agx-btn" id="eq-hist">🕓 Histórico de alterações</button>'+
@@ -11330,7 +11345,9 @@ function abrirEquipe(){
   };
   if($('eq-enviar')) $('eq-enviar').onclick=function(){ enviarContribuicao(false); };
   if($('eq-reenviar')) $('eq-reenviar').onclick=function(){ enviarContribuicao(true); };
-  if($('eq-atualizar')) $('eq-atualizar').onclick=escolherPacote;
+  if($('eq-atualizar')) $('eq-atualizar').onclick=function(){ if(!(typeof window.gdAtualizarPacote==='function' && window.gdAtualizarPacote())) escolherPacote(); };
+  if($('eq-abrir-drive')) $('eq-abrir-drive').onclick=function(){ if(typeof window.gdAbrirPacote==='function') window.gdAbrirPacote(); };
+  if($('eq-receber-drive')) $('eq-receber-drive').onclick=function(){ if(typeof window.gdReceber==='function') window.gdReceber(); };
   bg.querySelectorAll('[data-desfaz]').forEach(function(b){ b.onclick=function(){ desfazerLote(b.getAttribute('data-desfaz')); }; });
   bg.querySelectorAll('[data-vlote]').forEach(function(b){ b.onclick=function(){ abrirHistorico(b.getAttribute('data-vlote')); }; });
 }
@@ -11393,11 +11410,12 @@ function gerarPacote(){
   var eqPub={id:EQ.id, nome:EQ.nome, criado:EQ.criado, coord:{nome:EQ.coord.nome}, versao:EQ.versao, papel:'colaborador'};
   var pkg={formato:'agrolayout-pacote-equipe', v:1, gerado:agora(), app:'AgroLayout',
     proj:{version:4, e1:p.e1||[], exps:p.exps||[], vars:p.vars||[], coleta:p.coleta||{}, manejo:p.manejo||[], equipe:eqPub}};
+  try{ if(typeof window.gdInfoPacote==='function'){ var gdi=window.gdInfoPacote(); if(gdi) pkg.drive=gdi; } }catch(e){}   // (v61)
   var nome='equipe_'+slug(EQ.nome)+'_v'+EQ.versao+'.json';
   var blob=new Blob([JSON.stringify(pkg)], {type:'application/json'});
   compartilhar(nome, blob, 'Pacote da equipe — '+EQ.nome).then(function(st){
     if(st==='cancelado'){ msg('Envio cancelado','ty'); return; }
-    msg(st==='baixado' ? '✓ Pacote salvo: '+nome+' — envie este arquivo à equipe' : '✓ Pacote enviado ('+nome+')', null, 5000);
+    msg(st==='drive' ? '☁️ Pacote salvo na pasta do Drive (v'+EQ.versao+'): a equipe atualiza pelo ☁️' : st==='baixado' ? '✓ Pacote salvo: '+nome+' — envie este arquivo à equipe' : '✓ Pacote enviado ('+nome+')', null, 5000);
   });
 }
 
@@ -11415,6 +11433,7 @@ function escolherPacote(){
 function abrirPacote(pkg){
   var proj=pkg && pkg.proj;
   if(!proj || !proj.equipe || !proj.equipe.id){ msg('Pacote inválido','tr'); return; }
+  try{ if(pkg.drive && typeof window.gdGuardarPacote==='function') window.gdGuardarPacote(proj.equipe.id, pkg.drive); }catch(e){}   // (v61)
   if(!meuNome()){
     _pacotePendente=pkg; abrirEquipe();
     setTimeout(function(){ var i=$('eq-nome'); if(i) i.focus(); }, 50);
@@ -11494,7 +11513,7 @@ function enviarContribuicao(tudo){
       EQ.envios.push({id:envId, ts:agora(), n:lista.length, arquivo:nome, como:st});
       salvar(); updUI();
       if($('eq-modal') && $('eq-modal').classList.contains('on')) abrirEquipe();
-      msg(st==='baixado' ? '✓ Arquivo salvo: '+nome+' — mande-o ao pesquisador (WhatsApp, e-mail, Drive)' : '✓ '+lista.length+' lançamento(s) enviado(s)', null, 6000);
+      msg(st==='drive' ? '☁️ '+lista.length+' lançamento(s) gravado(s) na pasta da equipe no Drive' : st==='baixado' ? '✓ Arquivo salvo: '+nome+' — mande-o ao pesquisador (WhatsApp, e-mail, Drive)' : '✓ '+lista.length+' lançamento(s) enviado(s)', null, 6000);
     });
   }).catch(function(e){ msg('Erro ao preparar o envio: '+e.message,'tr'); });
 }
@@ -12017,7 +12036,7 @@ window.eqAbrirManejo=abrirManejo;
 window.eqAbrirGaleria=abrirGaleria;
 window._eq={estado:function(){ return EQ; }, manejo:function(){ return MAN; }, montarRevisao:montarRevisao, receberObjs:receberObjs,
   aplicarRevisao:aplicarRevisao, desfazerLote:desfazerLote, abrirPacote:abrirPacote, norm:norm, igual:igual, rev:function(){ return _rev; },
-  setRevEsc:function(i,v){ _rev.itens[i].esc=v; }, gerarPacote:gerarPacote, enviar:enviarContribuicao};
+  setRevEsc:function(i,v){ _rev.itens[i].esc=v; }, gerarPacote:gerarPacote, enviar:enviarContribuicao, fotos:FOTOS};
 
 /* ganchos que trocam funções globais: instalados já, antes do app restaurar o projeto */
 instalarGanchosColeta();
@@ -12065,6 +12084,639 @@ self.addEventListener('fetch', e => {
     .then(function(){ console.log('SW ok'); })
     .catch(function(e){ console.log('SW skip:', e.message); });
 }
+</script>
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   GOOGLE DRIVE (v61)
+   Uma pasta por mapa (safra/ensaio) dentro de "AgroLayout" no Drive:
+     AgroLayout / <nome> / Projeto · Coletas da equipe · Fotos · Cadernos
+   - o projeto é salvo sozinho (fica no aparelho primeiro; sobe quando há internet)
+   - outro aparelho com a mesma conta abre o ensaio direto do Drive
+   - pacote da equipe e coletas dos colaboradores vão e vêm pela pasta
+   Permissão pedida: drive.file (o app só enxerga o que ele mesmo criou
+   ou o que a pessoa escolhe no seletor do Google).
+   ═══════════════════════════════════════════════════════════════════════ */
+(function(){
+'use strict';
+var CLIENT_ID='833261576477-1cg1an0afvppmd17ab5ndmtvcdmbv8vm.apps.googleusercontent.com',
+    API_KEY='AIzaSyDT27ID6EB0mip-8KKEH5LiC2ESAFHmb5g',
+    APP_ID='833261576477',
+    SITE='https://rodrigodanielrs-prog.github.io/Agrolyaut-/',
+    SCOPE='https://www.googleapis.com/auth/drive.file',
+    API='https://www.googleapis.com/drive/v3',
+    UP='https://www.googleapis.com/upload/drive/v3',
+    FOLDER='application/vnd.google-apps.folder',
+    RAIZ='AgroLayout',
+    SUBS={projeto:'Projeto', coletas:'Coletas da equipe', fotos:'Fotos', cadernos:'Cadernos'},
+    KEY='agrolayout-drive', TKEY='agrolayout-drive-tok';
+
+function $(id){ return document.getElementById(id); }
+function msg(t, c, ms){ try{ toast(t, c, ms); }catch(e){ console.log(t); } }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function slug(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w\-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'projeto'; }
+function qs(s){ return encodeURIComponent(s); }
+function aspas(s){ return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
+function brDH(iso){ try{ var d=new Date(iso); if(!iso || isNaN(d)) return '—'; return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return iso||'—'; } }
+
+/* ───────────── estado guardado no aparelho ───────────── */
+var ST={};
+try{ ST=JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ ST={}; }
+ST.mapas=ST.mapas||{}; ST.colab=ST.colab||{};
+function gravar(){ try{ localStorage.setItem(KEY, JSON.stringify(ST)); }catch(e){} }
+function mapaId(){ try{ return (window._agx && window._agx.curId && window._agx.curId()) || 'local'; }catch(e){ return 'local'; } }
+function mapaNome(){ try{ return (window.agxNomeMapa && window.agxNomeMapa()) || 'Projeto'; }catch(e){ return 'Projeto'; } }
+function lig(){ return ST.mapas[mapaId()] || null; }
+function eqEstado(){ try{ return window._eq && window._eq.estado(); }catch(e){ return null; } }
+function papel(){ var q=eqEstado(); return q ? (q.papel==='coordenador'?'coord':(q.papel==='colaborador'?'colab':null)) : null; }
+function colabAtual(){ var q=eqEstado(); return (q && q.papel==='colaborador') ? (ST.colab[q.id] || (ST.colab[q.id]={})) : null; }
+
+function ambiente(){
+  var C=window.Capacitor;
+  if(C && (typeof C.isNativePlatform!=='function' || C.isNativePlatform())) return 'apk';
+  if(location.protocol!=='https:' && location.hostname!=='localhost' && location.hostname!=='127.0.0.1') return 'arquivo';
+  return 'web';
+}
+function avisoAmb(){
+  var a=ambiente();
+  if(a==='apk') return 'No app instalado (APK) o Google ainda não deixa entrar. No celular, use o AgroLayout pelo Chrome ou instalado pela tela inicial ("Adicionar à tela inicial").';
+  if(a==='arquivo') return 'Aberto como arquivo do computador, o Google não deixa entrar. Abra o AgroLayout pelo site: '+SITE;
+  return '';
+}
+
+/* ───────────── bibliotecas do Google (carregadas sob demanda) ───────────── */
+function carregar(src){
+  return new Promise(function(res, rej){
+    var s=document.createElement('script'); s.src=src; s.async=true;
+    s.onload=function(){ res(); }; s.onerror=function(){ s.remove(); rej(new Error('sem internet para falar com o Google')); };
+    document.head.appendChild(s);
+  });
+}
+var _gisP=null, _pkP=null;
+function gis(){
+  if(window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+  return _gisP || (_gisP=carregar('https://accounts.google.com/gsi/client').catch(function(e){ _gisP=null; throw e; }));
+}
+function libPicker(){
+  if(window.google && google.picker) return Promise.resolve();
+  return _pkP || (_pkP=(window.gapi ? Promise.resolve() : carregar('https://apis.google.com/js/api.js')).then(function(){
+    return new Promise(function(res, rej){ gapi.load('picker', {callback:res, onerror:function(){ rej(new Error('não carregou o seletor do Google')); }}); });
+  }).catch(function(e){ _pkP=null; throw e; }));
+}
+
+/* ───────────── login (token de 1 hora; renovado com um toque) ───────────── */
+var tok=null, tokExp=0, cli=null, _espera=null;
+try{ var t0=JSON.parse(sessionStorage.getItem(TKEY)||'null'); if(t0 && t0.exp>Date.now()+60000){ tok=t0.t; tokExp=t0.exp; } }catch(e){}
+function tokOk(){ return !!tok && Date.now() < tokExp-60000; }
+function prepCli(){
+  if(cli || !(window.google && google.accounts && google.accounts.oauth2)) return;
+  cli=google.accounts.oauth2.initTokenClient({
+    client_id:CLIENT_ID, scope:SCOPE,
+    callback:function(r){
+      var w=_espera; _espera=null;
+      if(r && r.access_token){
+        tok=r.access_token; tokExp=Date.now()+(Number(r.expires_in)||3600)*1000;
+        try{ sessionStorage.setItem(TKEY, JSON.stringify({t:tok, exp:tokExp})); }catch(e){}
+        if(w) w.res(tok);
+      } else if(w) w.rej(new Error((r && (r.error_description||r.error)) || 'login não concluído'));
+    },
+    error_callback:function(e){
+      var w=_espera; _espera=null;
+      if(w) w.rej(new Error(e && e.type==='popup_closed' ? 'login cancelado' : (e && e.type==='popup_failed_to_open' ? 'o navegador bloqueou a janela do Google: libere pop-ups para este site' : 'falha no login')));
+    }
+  });
+}
+function pedirTok(){
+  return new Promise(function(res, rej){
+    _espera={res:res, rej:rej};
+    var o={prompt: ST.conta ? '' : 'consent'}; if(ST.conta) o.login_hint=ST.conta;
+    cli.requestAccessToken(o);
+  }).then(function(t){ return quem().then(function(){ mostrar(); return t; }); });
+}
+/* chame direto dentro de um toque/clique (o Google abre uma janela) */
+function entrar(){
+  if(ambiente()!=='web') return Promise.reject(new Error(avisoAmb()));
+  prepCli();
+  if(cli) return pedirTok();
+  return gis().then(function(){ prepCli(); return pedirTok(); });
+}
+function token(interativo){
+  if(tokOk()) return Promise.resolve(tok);
+  if(interativo) return entrar();
+  var e=new Error('conexão com o Google expirou: toque em ☁️ e em Entrar'); e.reconectar=true;
+  return Promise.reject(e);
+}
+function quem(){
+  return api('GET', API+'/about?fields='+qs('user(displayName,emailAddress)')).then(function(r){
+    if(r && r.user){ ST.conta=r.user.emailAddress||ST.conta||''; ST.nomeConta=r.user.displayName||''; gravar(); }
+  }).catch(function(){});
+}
+function sair(){
+  try{ if(tok && window.google && google.accounts) google.accounts.oauth2.revoke(tok, function(){}); }catch(e){}
+  tok=null; tokExp=0; try{ sessionStorage.removeItem(TKEY); }catch(e){}
+  ST.conta=''; ST.nomeConta=''; gravar(); mostrar();
+}
+
+/* ───────────── Drive API ───────────── */
+function api(met, url, corpo, tipo, bruto){
+  return token(false).then(function(t){
+    var h={Authorization:'Bearer '+t}; if(corpo!=null && tipo) h['Content-Type']=tipo;
+    return fetch(url, {method:met, headers:h, body:corpo==null?undefined:corpo});
+  }).then(function(r){
+    if(r.status===401){ tok=null; tokExp=0; try{ sessionStorage.removeItem(TKEY); }catch(e){} var e1=new Error('conexão com o Google expirou: toque em ☁️ e em Entrar'); e1.reconectar=true; throw e1; }
+    if(!r.ok) return r.text().then(function(x){
+      var m=''; try{ m=JSON.parse(x).error.message; }catch(e){ m=x.slice(0,160); }
+      var e2=new Error('Drive '+r.status+(m?': '+m:'')); e2.status=r.status; throw e2;
+    });
+    if(bruto) return r;
+    return r.status===204 ? null : r.json();
+  });
+}
+function criarPasta(nome, pai){
+  return api('POST', API+'/files?fields='+qs('id,name,webViewLink'), JSON.stringify({name:nome, mimeType:FOLDER, parents:[pai||'root']}), 'application/json');
+}
+function filhos(pai, extra){
+  var q="'"+pai+"' in parents and trashed=false"+(extra?' and '+extra:'');
+  return api('GET', API+'/files?q='+qs(q)+'&fields='+qs('files(id,name,mimeType,modifiedTime,size,webViewLink)')+'&orderBy='+qs('modifiedTime desc')+'&pageSize=200')
+    .then(function(r){ return (r && r.files) || []; });
+}
+function info(id){ return api('GET', API+'/files/'+id+'?fields='+qs('id,name,trashed,modifiedTime,webViewLink')); }
+function enviar(nome, blob, pai, id){
+  var b='agl'+Date.now().toString(36), meta=id ? {name:nome} : {name:nome, parents:[pai]};
+  var corpo=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+b+'\r\nContent-Type: '+(blob.type||'application/octet-stream')+'\r\n\r\n', blob, '\r\n--'+b+'--\r\n']);
+  var url=UP+'/files'+(id?'/'+id:'')+'?uploadType=multipart&fields='+qs('id,name,modifiedTime,webViewLink');
+  return api(id?'PATCH':'POST', url, corpo, 'multipart/related; boundary='+b)
+    .catch(function(e){ if(id && (e.status===404 || e.status===403)) return enviar(nome, blob, pai, null); throw e; });
+}
+/* grava por cima de um arquivo de mesmo nome na pasta (para cadernos e pacote) */
+function enviarPorCima(nome, blob, pai){
+  return filhos(pai, "name='"+aspas(nome)+"'").then(function(a){ return enviar(nome, blob, pai, a.length ? a[0].id : null); });
+}
+function baixarTxt(id){ return api('GET', API+'/files/'+id+'?alt=media', null, null, true).then(function(r){ return r.text(); }); }
+function darAcesso(id, email, papelDrive, avisar){
+  return api('POST', API+'/files/'+id+'/permissions?sendNotificationEmail='+(avisar?'true':'false')+'&fields=id',
+    JSON.stringify({type:'user', role:papelDrive, emailAddress:email}), 'application/json');
+}
+function acessos(id){ return api('GET', API+'/files/'+id+'/permissions?fields='+qs('permissions(id,emailAddress,role,displayName,type)')).then(function(r){ return (r && r.permissions) || []; }); }
+
+/* ───────────── pastas ───────────── */
+function raiz(){
+  var chk = ST.raiz ? info(ST.raiz).then(function(f){ return f && !f.trashed ? f.id : null; }).catch(function(e){ if(e.status===404) return null; throw e; }) : Promise.resolve(null);
+  return chk.then(function(id){
+    if(id) return id;
+    return filhos('root', "mimeType='"+FOLDER+"' and name='"+RAIZ+"'").then(function(a){
+      return a.length ? a[0].id : criarPasta(RAIZ, 'root').then(function(f){ return f.id; });
+    }).then(function(id2){ ST.raiz=id2; gravar(); return id2; });
+  });
+}
+function sub(rec, k){
+  if(rec.sub && rec.sub[k]) return Promise.resolve(rec.sub[k]);
+  return criarPasta(SUBS[k], rec.pasta).then(function(f){ rec.sub=rec.sub||{}; rec.sub[k]=f.id; gravar(); return f.id; });
+}
+function criarEnsaio(nome){
+  var mid=mapaId();
+  return raiz().then(function(r){ return criarPasta(nome, r); }).then(function(f){
+    var rec={pasta:f.id, nome:nome, link:f.webViewLink, sub:{}, criado:new Date().toISOString()};
+    return Object.keys(SUBS).reduce(function(p, k){
+      return p.then(function(){ return criarPasta(SUBS[k], f.id).then(function(s){ rec.sub[k]=s.id; }); });
+    }, Promise.resolve()).then(function(){
+      ST.mapas[mid]=rec; gravar();
+      return salvarProjeto(true).then(function(){ return rec; });
+    });
+  });
+}
+function listarEnsaios(){ return raiz().then(function(r){ return filhos(r, "mimeType='"+FOLDER+"'"); }); }
+
+/* ───────────── projeto: salvar e baixar ───────────── */
+var _salvando=null, _timer=null, _aplicando=false;
+function nomeProjeto(rec){ return 'projeto_'+slug(rec.nome)+'.json'; }
+function textoProjeto(){ try{ return localStorage.getItem('agrolayout-last-project') || '{}'; }catch(e){ return '{}'; } }
+function verificarRemoto(rec){
+  if(!rec.projFile) return Promise.resolve('novo');
+  return info(rec.projFile).then(function(f){
+    if(!f || f.trashed) return 'sumiu';
+    if(rec.remotoTs && f.modifiedTime && f.modifiedTime > rec.remotoTs) return 'mais-novo';
+    return 'ok';
+  }).catch(function(e){ if(e.status===404) return 'sumiu'; throw e; });
+}
+function salvarProjeto(forcar){
+  var rec=lig(); if(!rec) return Promise.resolve();
+  if(_salvando){ rec.pend=true; gravar(); return _salvando; }
+  rec.pend=true; gravar();
+  var txt=textoProjeto();
+  _salvando=sub(rec, 'projeto').then(function(){ return verificarRemoto(rec); }).then(function(est){
+    if(est==='mais-novo' && !forcar){
+      rec.conflito=true; gravar();
+      var e=new Error('o Drive tem uma versão mais nova deste projeto (salva em outro aparelho). Toque em ☁️ e escolha qual manter.'); e.conflito=true; throw e;
+    }
+    return enviar(nomeProjeto(rec), new Blob([txt], {type:'application/json'}), rec.sub.projeto, est==='sumiu' ? null : rec.projFile);
+  }).then(function(f){
+    rec.projFile=f.id; rec.remotoTs=f.modifiedTime; rec.ultimo=new Date().toISOString();
+    rec.pend=false; rec.conflito=false; rec.erro=''; gravar();
+  }).catch(function(e){ rec.erro=e.message; gravar(); throw e; });
+  var fim=function(){ _salvando=null; mostrar(); };
+  _salvando.then(fim, fim);
+  mostrar();
+  return _salvando;
+}
+function agendar(){
+  if(_aplicando) return;
+  var rec=lig(); if(!rec) return;
+  rec.pend=true; gravar(); mostrar();
+  if(ST.auto===false) return;
+  clearTimeout(_timer); _timer=setTimeout(tentar, 15000);
+}
+function tentar(){
+  var rec=lig();
+  if(!rec || !rec.pend || rec.conflito || ST.auto===false || !navigator.onLine || !tokOk() || _salvando){ mostrar(); return; }
+  salvarProjeto(false).catch(function(e){ console.warn('Drive:', e.message); });
+}
+function aplicarAqui(proj){
+  _aplicando=true;
+  try{
+    loadProjectData(proj);
+    try{ coletaSave(proj.coleta||{}); (window.exps||[]).forEach(function(x){ drawExp(x); }); }catch(e){}
+    try{ window.autoSaveLastProject(); }catch(e){}
+  } finally { _aplicando=false; }
+}
+function baixarDoDrive(){
+  var rec=lig(); if(!rec || !rec.projFile) return Promise.reject(new Error('ainda não há projeto salvo nesta pasta'));
+  return info(rec.projFile).then(function(f){
+    return baixarTxt(rec.projFile).then(function(t){
+      aplicarAqui(JSON.parse(t));
+      rec.remotoTs=f.modifiedTime; rec.pend=false; rec.conflito=false; rec.erro=''; gravar(); mostrar();
+    });
+  });
+}
+function abrirEnsaioDoDrive(pasta){
+  return filhos(pasta.id).then(function(fs){
+    var rec={pasta:pasta.id, nome:pasta.name, link:pasta.webViewLink, sub:{}};
+    fs.forEach(function(f){ Object.keys(SUBS).forEach(function(k){ if(f.mimeType===FOLDER && f.name===SUBS[k]) rec.sub[k]=f.id; }); });
+    if(!rec.sub.projeto) throw new Error('esta pasta não tem a subpasta "Projeto"');
+    return filhos(rec.sub.projeto).then(function(a){
+      var pf=a.filter(function(f){ return /^projeto_.*\.json$/i.test(f.name); })[0];
+      if(!pf) throw new Error('ainda não há projeto salvo nesta pasta');
+      rec.projFile=pf.id; rec.remotoTs=pf.modifiedTime;
+      return baixarTxt(pf.id).then(function(txt){ return abrirComoMapa(rec, JSON.parse(txt)); });
+    });
+  });
+}
+function abrirComoMapa(rec, proj){
+  var KV=window._agx && window._agx.KV;
+  rec.pend=false; rec.conflito=false; rec.erro='';
+  if(!KV || typeof window.agxAbrirMapa!=='function'){
+    if(!confirm('Substituir o projeto aberto neste aparelho pelo "'+rec.nome+'" do Drive?')) return;
+    aplicarAqui(proj); ST.mapas[mapaId()]=rec; gravar(); mostrar(); return 'ok';
+  }
+  var ja=Object.keys(ST.mapas).filter(function(m){ return ST.mapas[m].pasta===rec.pasta; })[0];
+  var id=ja || ('m'+Date.now());
+  return KV.get('mapas', id).then(function(old){
+    if(old && !confirm('Este aparelho já tem o mapa "'+old.nome+'" ligado a esta pasta. Trocar pela versão do Drive?')) return 'cancel';
+    var r2=old || {id:id, nome:rec.nome, criado:new Date().toISOString()};
+    proj.e1=proj.e1||[]; proj.exps=proj.exps||[]; proj.coleta=proj.coleta||{};
+    r2.proj=proj; r2.atualizado=new Date().toISOString();
+    r2.nExps=proj.exps.length; r2.nAreas=proj.e1.length;
+    ST.mapas[id]=rec; gravar();
+    var cur=window._agx.curId && window._agx.curId();
+    if(cur===id){ aplicarAqui(proj); return KV.put('mapas', r2).then(function(){ mostrar(); return 'ok'; }); }
+    return KV.put('mapas', r2).then(function(){ _aplicando=true; return window.agxAbrirMapa(id); })
+      .then(function(){ _aplicando=false; mostrar(); return 'ok'; }, function(e){ _aplicando=false; throw e; });
+  });
+}
+
+/* ───────────── seletor de arquivos do Google (Picker) ───────────── */
+function escolher(o){
+  return token(true).then(function(){ return libPicker(); }).then(function(){
+    return new Promise(function(res){
+      var gp=google.picker, mimes=o.pastas ? FOLDER : (o.mime ? o.mime+','+FOLDER : null);
+      var mk=function(){ var v=new gp.DocsView(gp.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(!!o.pastas); if(mimes) v.setMimeTypes(mimes); return v; };
+      var b=new gp.PickerBuilder().setAppId(APP_ID).setOAuthToken(tok).setDeveloperKey(API_KEY)
+        .setLocale('pt-BR').setTitle(o.titulo||'Escolha no Google Drive')
+        .setCallback(function(d){
+          if(d.action===gp.Action.PICKED) res(d.docs||[]);
+          else if(d.action===gp.Action.CANCEL) res([]);
+        });
+      if(o.pai){ b.addView(mk().setParent(o.pai)); }
+      else { b.addView(mk().setOwnedByMe(false)); b.addView(mk()); }
+      if(o.multi) b.enableFeature(gp.Feature.MULTISELECT_ENABLED);
+      b.build().setVisible(true);
+    });
+  });
+}
+
+/* ───────────── equipe ───────────── */
+/* destino no Drive de um arquivo que a equipe ia compartilhar (null = segue o caminho antigo) */
+window.gdDestinoArquivo=function(nome){
+  if(!tokOk()) return null;
+  var p=papel();
+  if(/^equipe_/.test(nome) && p==='coord' && lig()) return 'pacote';
+  if(/^contrib_/.test(nome) && p==='colab'){ var c=colabAtual(); if(c && c.coletas && c.coletasOk) return 'colab'; }
+  return null;
+};
+window.gdSalvarArquivo=function(nome, blob, dest){
+  if(dest==='pacote'){
+    var rec=lig(), q=eqEstado();
+    return sub(rec, 'projeto').then(function(pid){ return enviarPorCima('pacote_equipe_'+slug(q && q.nome || rec.nome)+'.json', blob, pid); })
+      .then(function(f){ rec.pacoteFile=f.id; gravar(); return f; });
+  }
+  if(dest==='colab'){ var c=colabAtual(); return enviar(nome, blob, c.coletas, null); }
+  return Promise.reject(new Error('destino desconhecido'));
+};
+window.gdInfoPacote=function(){
+  var rec=lig(); if(!rec) return null;
+  return {pasta:rec.pasta, nome:rec.nome, link:rec.link, coletas:rec.sub && rec.sub.coletas, fotos:rec.sub && rec.sub.fotos, pacoteFile:rec.pacoteFile||null};
+};
+window.gdGuardarPacote=function(eqId, d){
+  if(!eqId || !d) return;
+  var c=ST.colab[eqId]||{};
+  ['pasta','nome','link','coletas','fotos','pacoteFile'].forEach(function(k){ if(d[k]) c[k]=d[k]; });
+  ST.colab[eqId]=c; gravar();
+};
+function receberDoDrive(){
+  var rec=lig(); if(!rec){ abrirPainel(); msg('Ligue este mapa a uma pasta do Drive primeiro','ty'); return; }
+  token(true).then(function(){ return sub(rec, 'coletas'); }).then(function(pid){
+    return filhos(pid, "mimeType='application/json'").then(function(vis){
+      var r=rec.recebidos||{}, novos=vis.filter(function(f){ return !r[f.id]; });
+      if(novos.length) return novos;
+      return escolher({titulo:'Selecione as coletas da equipe (pode marcar várias)', multi:true, pai:pid, mime:'application/json'});
+    });
+  }).then(function(docs){
+    if(!docs || !docs.length){ return; }
+    msg('Baixando '+docs.length+' arquivo(s) do Drive…');
+    return Promise.all(docs.map(function(d){
+      return baixarTxt(d.id).then(function(t){
+        try{ return {obj:JSON.parse(t), nome:d.name, _id:d.id}; }catch(e){ return {erro:'não é um arquivo JSON válido', nome:d.name}; }
+      }).catch(function(e){ return {erro:e.message, nome:d.name}; });
+    })).then(function(arr){
+      rec.recebidos=rec.recebidos||{}; arr.forEach(function(a){ if(a._id) rec.recebidos[a._id]=1; }); gravar();
+      if(window._eq && window._eq.receberObjs) window._eq.receberObjs(arr);
+    });
+  }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); });
+}
+function abrirPacoteDoDrive(){
+  escolher({titulo:'Escolha o pacote da equipe (pacote_equipe_….json)', mime:'application/json'}).then(function(docs){
+    if(!docs.length) return;
+    return lerPacote(docs[0].id, docs[0].name);
+  }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); });
+}
+function lerPacote(id, nome){
+  return baixarTxt(id).then(function(t){
+    var o; try{ o=JSON.parse(t); }catch(e){ msg((nome||'Arquivo')+': não é um arquivo JSON válido','tr'); return; }
+    if(o.formato!=='agrolayout-pacote-equipe'){ msg('Este arquivo não é um pacote de equipe do AgroLayout','tr'); return; }
+    var eid=o.proj && o.proj.equipe && o.proj.equipe.id;
+    window.gdGuardarPacote(eid, Object.assign({}, o.drive||{}, {pacoteFile:id}));
+    if(window._eq && window._eq.abrirPacote) window._eq.abrirPacote(o);
+    setTimeout(function(){ if(papel()==='colab') abrirPainel(); }, 1500);
+  });
+}
+function atualizarPacote(){
+  var c=colabAtual(); if(!c || !c.pacoteFile){ abrirPacoteDoDrive(); return; }
+  token(true).then(function(){ return lerPacote(c.pacoteFile, 'pacote'); }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); });
+}
+function liberarColetas(){
+  var c=colabAtual(); if(!c){ msg('Abra o pacote do pesquisador primeiro','ty'); return; }
+  escolher({titulo:'Abra a pasta do ensaio e selecione "Coletas da equipe"', pastas:true, pai:c.pasta||null}).then(function(docs){
+    if(!docs.length) return;
+    var d=docs[0];
+    if(c.coletas && d.id!==c.coletas && !confirm('Você escolheu "'+d.name+'", não a pasta "Coletas da equipe". Usar mesmo assim?')) return;
+    c.coletas=d.id; c.coletasOk=true; gravar(); abrirPainel();
+    msg('✓ Pasta liberada: suas coletas vão direto para o Drive', null, 5000);
+  }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); });
+}
+function compartilharEquipe(emails){
+  var rec=lig(); if(!rec) return Promise.resolve();
+  var lista=emails.split(/[\s,;]+/).map(function(s){ return s.trim(); }).filter(function(s){ return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s); });
+  if(!lista.length) return Promise.reject(new Error('nenhum e-mail válido'));
+  return Promise.all([sub(rec,'coletas'), sub(rec,'fotos')]).then(function(ids){
+    return lista.reduce(function(p, em){
+      return p.then(function(){ return darAcesso(rec.pasta, em, 'reader', true); })
+        .then(function(){ return darAcesso(ids[0], em, 'writer', false); })
+        .then(function(){ return darAcesso(ids[1], em, 'writer', false); });
+    }, Promise.resolve()).then(function(){ return lista.length; });
+  });
+}
+
+/* ───────────── fotos e cadernos ───────────── */
+function nomeFoto(m){
+  var e=(window.exps||[]).filter(function(x){ return x.id===m.expId; })[0];
+  return slug(e ? e.name : 'exp')+(m.b?'_B'+m.b:'')+(m.t?'_T'+m.t:'')+(m.manejoId?'_manejo':'')+'_'+String(m.ts||'').replace(/[^0-9]/g,'').slice(0,12)+'_'+m.id+'.jpg';
+}
+function enviarFotos(){
+  var rec=lig(), F=window._eq && window._eq.fotos;
+  if(!rec || !F) return Promise.resolve(0);
+  return sub(rec, 'fotos').then(function(pid){
+    return F.doProjeto().then(function(ms){
+      rec.fotosUp=rec.fotosUp||{};
+      var novas=ms.filter(function(m){ return !rec.fotosUp[m.id]; }), n=0;
+      if(!novas.length) return 0;
+      msg('Enviando '+novas.length+' foto(s) para o Drive…', null, 4000);
+      return novas.reduce(function(p, m){
+        return p.then(function(){ return F.img(m.id); }).then(function(data){
+          if(!data) return;
+          return fetch(data).then(function(r){ return r.blob(); }).then(function(bl){ return enviar(nomeFoto(m), bl, pid, null); })
+            .then(function(){ rec.fotosUp[m.id]=1; n++; gravar(); });
+        });
+      }, Promise.resolve()).then(function(){ return n; });
+    });
+  });
+}
+window.gdCopiar=function(nome, blob, k){
+  var rec=lig(); if(!rec || ST.cad===false) return;
+  if(!tokOk()){ msg('Não foi para o Drive: toque em ☁️ e em Entrar', 'ty', 5000); return; }
+  sub(rec, k||'cadernos').then(function(pid){ return enviarPorCima(nome, blob, pid); })
+    .then(function(){ msg('☁️ '+nome+' salvo no Drive ('+SUBS[k||'cadernos']+')', null, 4000); })
+    .catch(function(e){ msg('Drive: '+e.message, 'tr', 6000); });
+};
+
+/* ───────────── botão ☁️ e painel ───────────── */
+function injectCSS(){
+  if($('gd-css')) return;
+  var st=document.createElement('style'); st.id='gd-css';
+  st.textContent=['#gd-btn{position:relative}',
+    '#gd-btn i{position:absolute;right:3px;top:3px;width:8px;height:8px;border-radius:50%;display:none;border:1px solid #0008}',
+    '#gd-btn.ok i{display:block;background:#3fb950}#gd-btn.pend i{display:block;background:#e3b341}#gd-btn.err i{display:block;background:#f85149}',
+    '.gd-li{display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid var(--bord,#1e2d3d);border-radius:6px;margin-bottom:5px;cursor:pointer;font-size:12px}',
+    '.gd-li:hover{border-color:var(--grn,#3fb950)}',
+    '.gd-st{font-size:11px;line-height:1.6}',
+    '.gd-warn{background:#e3b34118;border:1px solid #e3b34166;border-radius:6px;padding:8px;font-size:11px;line-height:1.6;margin-bottom:8px}',
+    '.gd-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.gd-row .agx-btn{flex:1;min-width:130px;white-space:normal;line-height:1.3}'].join('\n');
+  document.head.appendChild(st);
+}
+function injectUI(){
+  if($('gd-btn')) return;
+  var ref=$('eq-btn') || $('sol-btn'); if(!ref) return;
+  var b=document.createElement('button'); b.id='gd-btn'; b.className='icon-btn'; b.title='Google Drive: pasta do ensaio na nuvem';
+  b.innerHTML='☁️<i></i>'; b.onclick=function(){ abrirPainel(); };
+  ref.parentNode.insertBefore(b, ref);
+}
+function mostrar(){
+  var b=$('gd-btn'); if(!b) return;
+  var rec=lig();
+  b.classList.remove('ok','pend','err');
+  if(rec){
+    if(rec.conflito || (rec.erro && !rec.pend)) b.classList.add('err');
+    else if(rec.pend) b.classList.add(tokOk() ? 'pend' : 'err');
+    else b.classList.add('ok');
+  }
+  b.title = !rec ? 'Google Drive: ligar este mapa a uma pasta' :
+    (rec.conflito ? 'Drive: há uma versão mais nova no Drive' : rec.pend ? (tokOk()?'Drive: salvando…':'Drive: alterações esperando (entre no Google)') : 'Drive: salvo '+brDH(rec.ultimo||rec.remotoTs||rec.criado));
+  var m=$('gd-modal'); if(m && m.classList.contains('on') && !m._ocupado) abrirPainel(true);
+}
+function caixa(html){
+  var bg=$('gd-modal');
+  if(!bg){
+    bg=document.createElement('div'); bg.className='agx-bg'; bg.id='gd-modal';
+    bg.addEventListener('click', function(e){ if(e.target===bg) bg.classList.remove('on'); });
+    document.body.appendChild(bg);
+  }
+  bg.innerHTML='<div class="agx-box"><div class="agx-hd"><b>☁️ Google Drive</b><button class="agx-x" data-close="1">✕</button></div>'+html+'</div>';
+  bg.querySelector('[data-close]').onclick=function(){ bg.classList.remove('on'); };
+  bg.classList.add('on');
+  return bg;
+}
+function ocupado(bt, txt, prom){
+  var m=$('gd-modal'); if(m) m._ocupado=true;
+  var t0=bt ? bt.textContent : ''; if(bt){ bt.disabled=true; bt.textContent=txt||'Aguarde…'; }
+  return Promise.resolve(prom).then(function(r){ return r; }, function(e){ throw e; }).then(function(r){
+    if(m) m._ocupado=false; if(bt){ bt.disabled=false; bt.textContent=t0; } return r;
+  }, function(e){
+    if(m) m._ocupado=false; if(bt){ bt.disabled=false; bt.textContent=t0; } throw e;
+  });
+}
+function falha(e){ msg('Drive: '+(e && e.message || e), 'tr', 8000); abrirPainel(true); }
+
+function abrirPainel(soAtualizar){
+  var m0=$('gd-modal'); if(soAtualizar && !(m0 && m0.classList.contains('on'))) return;
+  var amb=ambiente(), rec=lig(), p=papel(), c=colabAtual(), h='';
+  if(amb!=='web') h+='<div class="agx-sec"><div class="gd-warn">'+esc(avisoAmb())+'</div></div>';
+
+  /* conta */
+  h+='<div class="agx-sec"><div class="agx-ttl">Conta Google</div>';
+  if(tokOk()) h+='<div class="gd-st">Conectado'+(ST.conta?' como <b>'+esc(ST.conta)+'</b>':'')+'</div><div class="gd-row"><button class="agx-btn" id="gd-sair">Sair</button></div>';
+  else h+='<div class="gd-st">'+(ST.conta?'Conta usada: <b>'+esc(ST.conta)+'</b>. A conexão dura 1 hora; toque para renovar.':'Entre com a conta Google onde ficam os ensaios.')+'</div>'+
+         '<div class="gd-row"><button class="agx-btn pri" id="gd-entrar"'+(amb!=='web'?' disabled':'')+'>Entrar com Google</button></div>';
+  h+='</div>';
+
+  if(p==='colab'){
+    /* colaborador */
+    h+='<div class="agx-sec"><div class="agx-ttl">Você é colaborador</div>';
+    h+='<div class="gd-st">1. Pacote: '+(c && c.pacoteFile?'<b>aberto do Drive</b>':'abra pelo Drive para receber as atualizações com um toque')+'</div>';
+    h+='<div class="gd-st">2. Pasta das coletas: '+(c && c.coletasOk?'<b style="color:var(--grn,#3fb950)">liberada</b> (o "📤 Enviar" grava direto no Drive)':'<b>falta liberar</b>')+'</div>';
+    h+='<div class="gd-row">'+
+       '<button class="agx-btn'+(c && c.pacoteFile?'':' pri')+'" id="gd-pac">'+(c && c.pacoteFile?'📥 Atualizar pacote do Drive':'📥 Abrir pacote do Drive')+'</button>'+
+       '<button class="agx-btn'+(c && c.coletasOk?'':' pri')+'" id="gd-lib">📂 '+(c && c.coletasOk?'Trocar pasta das coletas':'Liberar pasta "Coletas da equipe"')+'</button></div>';
+    h+='<div class="agx-note">As leituras ficam no celular e vão para o Drive quando você toca em 📤 Enviar (precisa de internet e de estar conectado).</div></div>';
+  } else if(!rec){
+    /* mapa sem pasta */
+    h+='<div class="agx-sec"><div class="agx-ttl">Criar a pasta deste mapa no Drive</div>'+
+       '<div class="agx-note" style="margin:0 0 6px">Cria <b>AgroLayout / nome / Projeto · Coletas da equipe · Fotos · Cadernos</b> e passa a salvar o projeto lá.</div>'+
+       '<div class="agx-row"><input class="agx-inp" id="gd-nome" style="flex:1" value="'+esc(mapaNome())+'" placeholder="Ex.: 2026-02-001 Feijão 2026-27"></div>'+
+       '<div class="gd-row"><button class="agx-btn pri" id="gd-criar"'+(tokOk()?'':' disabled')+'>☁️ Criar pasta e salvar</button></div></div>';
+    h+='<div class="agx-sec"><div class="agx-ttl">Abrir um ensaio que já está no Drive</div>'+
+       '<div class="agx-note" style="margin:0 0 6px">Para continuar no celular o que você montou no computador (mesma conta Google).</div>'+
+       '<div id="gd-lista"></div><div class="gd-row"><button class="agx-btn" id="gd-listar"'+(tokOk()?'':' disabled')+'>🔎 Ver meus ensaios no Drive</button></div></div>';
+    h+='<div class="agx-sec"><div class="agx-ttl">Sou colaborador</div><div class="gd-row"><button class="agx-btn" id="gd-pac"'+(amb!=='web'?' disabled':'')+'>📥 Abrir pacote do pesquisador pelo Drive</button></div></div>';
+  } else {
+    /* mapa ligado */
+    var est = rec.conflito ? '<b style="color:#f85149">O Drive tem uma versão mais nova</b> (salva em outro aparelho). Escolha qual manter.' :
+              rec.pend ? (tokOk() ? '<b style="color:#e3b341">Salvando…</b>' : '<b style="color:#e3b341">Alterações esperando</b>: entre no Google para enviar.') :
+              'Salvo no Drive em '+brDH(rec.ultimo||rec.remotoTs||rec.criado);
+    h+='<div class="agx-sec"><div class="agx-ttl">Pasta deste mapa</div>'+
+       '<div class="agx-card cur"><div class="agx-nm">📁 AgroLayout / '+esc(rec.nome)+'</div><div class="agx-sub">'+est+(rec.erro && !rec.conflito?'<br>Último erro: '+esc(rec.erro):'')+'</div></div>'+
+       '<div class="gd-row">'+(rec.link?'<a class="agx-btn" href="'+esc(rec.link)+'" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Abrir a pasta no Drive</a>':'')+
+       '<button class="agx-btn pri" id="gd-salvar"'+(tokOk()?'':' disabled')+'>'+(rec.conflito?'⬆️ Manter a deste aparelho':'⬆️ Salvar agora')+'</button></div>'+
+       '<div class="gd-row"><button class="agx-btn" id="gd-baixar"'+(tokOk() && rec.projFile?'':' disabled')+'>⬇️ '+(rec.conflito?'Usar a do Drive':'Trazer a versão do Drive')+'</button>'+
+       '<button class="agx-btn" id="gd-fotos"'+(tokOk()?'':' disabled')+'>📷 Enviar fotos</button></div>'+
+       '<label class="agx-chk" style="margin-top:8px"><input type="checkbox" id="gd-auto"'+(ST.auto===false?'':' checked')+'> Salvar sozinho a cada alteração (aguarda internet)</label>'+
+       '<label class="agx-chk"><input type="checkbox" id="gd-cad"'+(ST.cad===false?'':' checked')+'> Guardar uma cópia dos cadernos exportados em "Cadernos"</label></div>';
+    if(p==='coord'){
+      h+='<div class="agx-sec"><div class="agx-ttl">Equipe</div>'+
+         '<div class="agx-note" style="margin:0 0 6px">"📦 Enviar pacote à equipe" grava o pacote na pasta Projeto. Os colaboradores gravam as leituras em "Coletas da equipe".</div>'+
+         '<div class="gd-row"><button class="agx-btn pri" id="gd-receber"'+(tokOk()?'':' disabled')+'>☁️ Receber coletas do Drive</button></div></div>';
+    }
+    h+='<div class="agx-sec"><div class="agx-ttl">Dar acesso à equipe</div>'+
+       '<div class="agx-note" style="margin:0 0 6px">Cada pessoa vê a pasta (Leitor) e pode gravar só em "Coletas da equipe" e "Fotos" (Editor). O Google avisa por e-mail.</div>'+
+       '<textarea class="agx-inp" id="gd-emails" rows="2" style="width:100%;box-sizing:border-box" placeholder="email1@gmail.com, email2@setrem.com.br"></textarea>'+
+       '<div class="gd-row"><button class="agx-btn" id="gd-share"'+(tokOk()?'':' disabled')+'>👥 Dar acesso</button><button class="agx-btn" id="gd-quem"'+(tokOk()?'':' disabled')+'>Quem tem acesso</button></div><div id="gd-acessos"></div></div>';
+    h+='<div class="agx-sec"><button class="agx-btn dan" id="gd-desligar">Desligar este mapa da pasta</button><div class="agx-note">Não apaga nada no Drive nem no aparelho; só para de salvar lá.</div></div>';
+  }
+  var bg=caixa(h);
+  var on=function(id, f){ var el=bg.querySelector('#'+id); if(el) el.onclick=function(){ f(el); }; };
+
+  on('gd-entrar', function(bt){ ocupado(bt, 'Abrindo o Google…', entrar()).then(function(){ abrirPainel(true); tentar(); msg('✓ Conectado ao Google Drive'); }).catch(falha); });
+  on('gd-sair', function(){ sair(); abrirPainel(true); });
+  on('gd-criar', function(bt){
+    var nome=(bg.querySelector('#gd-nome').value||'').trim(); if(!nome){ msg('Dê um nome à pasta','ty'); return; }
+    ocupado(bt, 'Criando pastas…', criarEnsaio(nome)).then(function(){ abrirPainel(true); msg('✓ Pasta criada no Drive: AgroLayout / '+nome, null, 6000); }).catch(falha);
+  });
+  on('gd-listar', function(bt){
+    ocupado(bt, 'Buscando…', listarEnsaios()).then(function(a){
+      var el=bg.querySelector('#gd-lista');
+      if(!a.length){ el.innerHTML='<div class="agx-note">Nenhum ensaio criado pelo AgroLayout nesta conta ainda.</div>'; return; }
+      el.innerHTML=a.map(function(f, i){ return '<div class="gd-li" data-i="'+i+'">📁 <span style="flex:1">'+esc(f.name)+'</span><span class="agx-sub">'+brDH(f.modifiedTime)+'</span></div>'; }).join('');
+      [].forEach.call(el.querySelectorAll('.gd-li'), function(li){
+        li.onclick=function(){ var f=a[+li.getAttribute('data-i')]; msg('Abrindo '+f.name+'…');
+          abrirEnsaioDoDrive(f).then(function(r){ if(r==='ok'){ msg('✓ Ensaio aberto do Drive: '+f.name, null, 5000); var m=$('gd-modal'); if(m) m.classList.remove('on'); } }).catch(falha); };
+      });
+    }).catch(falha);
+  });
+  on('gd-salvar', function(bt){ ocupado(bt, 'Salvando…', salvarProjeto(true)).then(function(){ msg('✓ Projeto salvo no Drive'); abrirPainel(true); }).catch(falha); });
+  on('gd-baixar', function(bt){
+    if(!confirm('Trocar o que está neste aparelho pela versão do Drive?')) return;
+    ocupado(bt, 'Baixando…', baixarDoDrive()).then(function(){ msg('✓ Versão do Drive aberta'); abrirPainel(true); }).catch(falha);
+  });
+  on('gd-fotos', function(bt){ ocupado(bt, 'Enviando…', enviarFotos()).then(function(n){ msg(n ? '✓ '+n+' foto(s) enviadas para o Drive' : 'Nenhuma foto nova para enviar'); }).catch(falha); });
+  on('gd-receber', function(){ receberDoDrive(); });
+  on('gd-pac', function(){ if(c && c.pacoteFile) atualizarPacote(); else abrirPacoteDoDrive(); });
+  on('gd-lib', function(){ liberarColetas(); });
+  on('gd-share', function(bt){
+    ocupado(bt, 'Compartilhando…', compartilharEquipe(bg.querySelector('#gd-emails').value||'')).then(function(n){
+      msg('✓ Acesso dado a '+n+' pessoa(s)', null, 5000); bg.querySelector('#gd-emails').value='';
+      var q=bg.querySelector('#gd-quem'); if(q) q.click();
+    }).catch(falha);
+  });
+  on('gd-quem', function(bt){
+    ocupado(bt, 'Buscando…', Promise.all([acessos(rec.pasta), rec.sub && rec.sub.coletas ? acessos(rec.sub.coletas) : []])).then(function(r){
+      var ed={}; r[1].forEach(function(x){ if(x.role==='writer') ed[x.emailAddress]=1; });
+      var el=bg.querySelector('#gd-acessos');
+      el.innerHTML='<table class="agx-tbl"><tr><th>Pessoa</th><th>Acesso</th></tr>'+r[0].filter(function(x){ return x.type==='user'; }).map(function(x){
+        var pap=x.role==='owner'?'dono':(ed[x.emailAddress]?'grava coletas e fotos':(x.role==='writer'?'editor':'só vê'));
+        return '<tr><td>'+esc(x.displayName||x.emailAddress)+'<div class="agx-sub">'+esc(x.emailAddress||'')+'</div></td><td>'+pap+'</td></tr>';
+      }).join('')+'</table><div class="agx-note">Para tirar o acesso de alguém, use "Abrir a pasta no Drive" → Compartilhar.</div>';
+    }).catch(falha);
+  });
+  var ck=bg.querySelector('#gd-auto'); if(ck) ck.onchange=function(){ ST.auto=ck.checked; gravar(); if(ck.checked) tentar(); };
+  var ck2=bg.querySelector('#gd-cad'); if(ck2) ck2.onchange=function(){ ST.cad=ck2.checked; gravar(); };
+  on('gd-desligar', function(){
+    if(!confirm('Desligar este mapa da pasta "'+rec.nome+'"? Nada é apagado.')) return;
+    delete ST.mapas[mapaId()]; gravar(); mostrar(); abrirPainel(true);
+  });
+}
+
+/* ───────────── início ───────────── */
+window.gdAbrir=abrirPainel;
+window.gdReceber=receberDoDrive;
+window.gdAbrirPacote=abrirPacoteDoDrive;
+window.gdAtualizarPacote=function(){ var c=colabAtual(); if(c && c.pacoteFile){ atualizarPacote(); return true; } return false; };
+window._gd={estado:function(){ return ST; }, setTok:function(t, s){ tok=t; tokExp=Date.now()+(s||3600)*1000; }, salvar:salvarProjeto, tentar:tentar,
+  criarEnsaio:criarEnsaio, abrirEnsaio:abrirEnsaioDoDrive, listar:listarEnsaios, receber:receberDoDrive, fotos:enviarFotos, compartilhar:compartilharEquipe, baixar:baixarDoDrive};
+
+window.addEventListener('load', function(){
+  setTimeout(function(){
+    try{
+      injectCSS(); injectUI(); mostrar();
+      var orig=window.autoSaveLastProject;
+      if(typeof orig==='function' && !orig._gd){
+        var w=function(){ var r=orig.apply(this, arguments); try{ agendar(); }catch(e){} return r; };
+        w._gd=true; window.autoSaveLastProject=w;
+      }
+      if(ambiente()==='web' && navigator.onLine) gis().then(prepCli).catch(function(){});
+    }catch(e){ console.warn('drive init', e); }
+  }, 0);
+  window.addEventListener('online', function(){ setTimeout(tentar, 2000); });
+  setInterval(tentar, 30000);
+});
+})();
+
 </script>
 </body>
 </html>
