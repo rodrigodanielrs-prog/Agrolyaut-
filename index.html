@@ -1344,6 +1344,7 @@ body.sol .nav-next{color:#fff!important}
         </p>
         <button class="btn btn-ghost" onclick="exportGeoJSONExps()">🗺 GeoJSON (parcelas)</button>
         <button class="btn btn-ghost" onclick="exportKMLExps()">🌐 KML (Google Earth)</button>
+        <button class="btn btn-grn" onclick="droneAbrir()" title="Retângulo de voo para mapeamento com drone (DJI Pilot 2 e outros)">✈ Área para o drone (KML)</button>
         <button class="btn btn-ghost" onclick="exportCSV()">📄 CSV com coordenadas GPS</button>
       </div>
     </div>
@@ -4973,7 +4974,7 @@ function exportKML() {
     +'<Style id="terraco"><LineStyle><color>ff41b3e3</color><width>3</width></LineStyle></Style>\n';
   areaFeats.forEach(function(f){
     var g=f.gj.geometry;
-    kml+='<Placemark><n>'+xe(f.name)+'</n><styleUrl>#'+f.type+'</styleUrl>';
+    kml+='<Placemark><name>'+xe(f.name)+'</name><styleUrl>#'+f.type+'</styleUrl>';
     if(g.type==='Polygon'){kml+='<Polygon><outerBoundaryIs><LinearRing><coordinates>'+g.coordinates[0].map(function(p){return p[0]+','+p[1]+',0';}).join('\n')+'</coordinates></LinearRing></outerBoundaryIs></Polygon>';}
     else if(g.type==='LineString'){kml+='<LineString><coordinates>'+g.coordinates.map(function(p){return p[0]+','+p[1]+',0';}).join('\n')+'</coordinates></LineString>';}
     kml+='</Placemark>\n';
@@ -7224,11 +7225,11 @@ function exportKMLExps(){
     kml+='</Folder>\n';
   }
   exps.forEach(function(exp){
-    kml+='<Folder><n>'+xe(exp.name)+'</n>\n';
+    kml+='<Folder><name>'+xe(exp.name)+'</name>\n';
     for(var i=0;i<exp.nTrat;i++) kml+='<Style id="e'+exp.id+'t'+i+'"><LineStyle><color>ff000000</color><width>1</width></LineStyle><PolyStyle><color>99'+PAL[i%PAL.length].slice(5,7)+PAL[i%PAL.length].slice(3,5)+PAL[i%PAL.length].slice(1,3)+'</color></PolyStyle></Style>\n';
     if(exp._gj)exp._gj.forEach(function(f){
       var p=f.properties,cc=f.geometry.coordinates[0].map(function(c){return c[0]+','+c[1]+',0';}).join('\n');
-      kml+='<Placemark><n>'+xe(p.trat_nome)+' B'+p.bloco+'</n><styleUrl>#e'+exp.id+'t'+(p.trat_idx-1)+'</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>'+cc+'</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n';
+      kml+='<Placemark><name>'+xe(p.trat_nome)+' B'+p.bloco+'</name><styleUrl>#e'+exp.id+'t'+(p.trat_idx-1)+'</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>'+cc+'</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n';
     });
     kml+='</Folder>\n';
   });
@@ -13257,6 +13258,144 @@ window.cobCampoHTML=cobCampoHTML;
 window.COB_PADRAO=PADRAO;
 })();
 </script>
+<script>
+/* ══════════════════════════════════════════════════════════════════════
+   (v62) ÁREA PARA O DRONE
+   Gera um KML com UM polígono (retângulo mínimo que envolve as parcelas + margem)
+   para importar no app de voo (ex.: DJI Pilot 2 → Rota → Importar KML → Mapeamento).
+   O drone faz o mapeamento, o ortomosaico vira GeoTIFF de NDVI e volta ao AgroLayout
+   em 🛰 NDVI → GeoTIFF, que calcula o NDVI de cada parcela.
+   ══════════════════════════════════════════════════════════════════════ */
+(function(){
+'use strict';
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function vir(n,d){ return Number(n).toFixed(d).replace('.',','); }
+function avisar(t,c,ms){ try{ toast(t,c,ms); }catch(e){ console.log(t); } }
+
+function cantos(lista){
+  var P=[];
+  lista.forEach(function(e){ (e._gj||[]).forEach(function(f){
+    var g=f.geometry; if(!g||!g.coordinates||!g.coordinates[0]) return;
+    g.coordinates[0].forEach(function(c){ P.push([c[0],c[1]]); });
+  }); });
+  return P;
+}
+function casco(pts){   // fecho convexo (cadeia monótona)
+  pts=pts.slice().sort(function(a,b){ return a[0]-b[0]||a[1]-b[1]; });
+  if(pts.length<3) return pts;
+  function cr(o,a,b){ return (a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]); }
+  var lo=[],up=[],i;
+  for(i=0;i<pts.length;i++){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],pts[i])<=0) lo.pop(); lo.push(pts[i]); }
+  for(i=pts.length-1;i>=0;i--){ while(up.length>=2&&cr(up[up.length-2],up[up.length-1],pts[i])<=0) up.pop(); up.push(pts[i]); }
+  up.pop(); lo.pop(); return lo.concat(up);
+}
+/* retângulo de menor área que contém as parcelas, ampliado pela margem (m) */
+function retangulo(lista, margem){
+  var P=cantos(lista); if(P.length<3) return null;
+  var lat0=0,lng0=0; P.forEach(function(p){ lng0+=p[0]; lat0+=p[1]; }); lng0/=P.length; lat0/=P.length;
+  var kx=111320*Math.cos(lat0*Math.PI/180), ky=110574;
+  var X=P.map(function(p){ return [(p[0]-lng0)*kx,(p[1]-lat0)*ky]; });
+  var H=casco(X), best=null;
+  for(var i=0;i<H.length;i++){
+    var a=H[i], b=H[(i+1)%H.length], th=Math.atan2(b[1]-a[1], b[0]-a[0]), c=Math.cos(-th), s=Math.sin(-th);
+    var x0=1e18,x1=-1e18,y0=1e18,y1=-1e18;
+    H.forEach(function(p){ var x=p[0]*c-p[1]*s, y=p[0]*s+p[1]*c; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; });
+    var ar=(x1-x0)*(y1-y0);
+    if(!best||ar<best.ar-1e-9) best={ar:ar, th:th, x0:x0, x1:x1, y0:y0, y1:y1};
+  }
+  var m=Math.max(0, margem||0), B=best;
+  var q=[[B.x0-m,B.y0-m],[B.x1+m,B.y0-m],[B.x1+m,B.y1+m],[B.x0-m,B.y1+m]];
+  var c2=Math.cos(B.th), s2=Math.sin(B.th);
+  var ll=q.map(function(p){ var x=p[0]*c2-p[1]*s2, y=p[0]*s2+p[1]*c2; return [lng0+x/kx, lat0+y/ky]; });
+  var L1=B.x1-B.x0+2*m, L2=B.y1-B.y0+2*m;
+  return {ll:ll, comp:Math.max(L1,L2), larg:Math.min(L1,L2), ha:L1*L2/10000};
+}
+function nParc(lista){ return lista.reduce(function(s,e){ return s+((e._gj||[]).length); },0); }
+function kml(r, lista, margem, nome){
+  var co=r.ll.concat([r.ll[0]]).map(function(p){ return p[0].toFixed(8)+','+p[1].toFixed(8)+',0'; }).join(' ');
+  var desc='Área de voo gerada pelo AgroLayout em '+new Date().toLocaleDateString('pt-BR')+'. '+
+    'Experimentos: '+lista.map(function(e){ return e.name; }).join(', ')+'. '+
+    'Margem: '+vir(margem,1)+' m. Retângulo: '+vir(r.comp,1)+' × '+vir(r.larg,1)+' m ('+vir(r.ha,2)+' ha).';
+  return '<?xml version="1.0" encoding="UTF-8"?>\n'+
+    '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>'+esc(nome)+'</name>\n'+
+    '<Style id="voo"><LineStyle><color>ff00a5ff</color><width>3</width></LineStyle><PolyStyle><color>3300a5ff</color></PolyStyle></Style>\n'+
+    '<Placemark><name>'+esc(nome)+'</name><description>'+esc(desc)+'</description><styleUrl>#voo</styleUrl>'+
+    '<Polygon><outerBoundaryIs><LinearRing><coordinates>'+co+'</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n'+
+    '</Document></kml>';
+}
+
+var _camada=null;
+function limparCamada(){ try{ if(_camada&&window.MAP) MAP.removeLayer(_camada); }catch(e){} _camada=null; }
+function droneAbrir(){
+  var vis=(window.exps||[]).filter(function(e){ return e.visible!==false && e._gj && e._gj.length; });
+  if(!vis.length){ avisar('Coloque pelo menos um experimento no mapa antes','ty'); return; }
+  var ativo=(typeof getExp==='function'&&getExp(window.activeExp))||null;
+  if(ativo&&!(ativo._gj&&ativo._gj.length)) ativo=null;
+  var o=document.createElement('div'); o.id='drone-ov';
+  o.style.cssText='position:fixed;inset:0;z-index:6400;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center';
+  o.innerHTML='<div style="background:var(--surf,#0d1117);border:1px solid var(--bord,#30363d);border-radius:12px 12px 0 0;width:min(460px,100vw);max-height:72vh;overflow:auto;padding:14px 16px 18px;color:var(--txt,#e6edf3)">'+
+    '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="flex:1;font-size:14px">✈ Área para o drone</b><button id="dr-x" style="background:none;border:none;color:var(--mut,#8b949e);font-size:20px;cursor:pointer">✕</button></div>'+
+    '<div style="font-size:11px;color:var(--mut,#8b949e);margin-bottom:4px">O que vai no voo</div>'+
+    '<select id="dr-esc" style="width:100%;background:var(--card,#161b22);border:1px solid var(--bord,#30363d);color:var(--txt,#e6edf3);padding:8px;border-radius:5px;font-size:13px">'+
+      (ativo?'<option value="ativo">Só '+esc(ativo.name)+'</option>':'')+
+      '<option value="vis">Todos os experimentos visíveis ('+vis.length+') num só voo</option></select>'+
+    '<div style="font-size:11px;color:var(--mut,#8b949e);margin:10px 0 4px">Margem em volta das parcelas (m)</div>'+
+    '<input id="dr-mg" type="text" inputmode="decimal" value="5" style="width:100%;background:var(--card,#161b22);border:1px solid var(--bord,#30363d);color:var(--txt,#e6edf3);padding:8px;border-radius:5px;font-size:13px">'+
+    '<div id="dr-res" style="margin:12px 0;padding:10px;background:var(--card,#161b22);border-radius:6px;font-size:12px;line-height:1.6"></div>'+
+    '<button id="dr-baixar" style="width:100%;background:#238636;border:1px solid #2ea043;color:#fff;font-weight:700;border-radius:6px;padding:11px;font-size:14px;cursor:pointer">⬇ Baixar KML da área</button>'+
+    '<div style="font-size:11px;color:var(--mut,#8b949e);line-height:1.55;margin-top:12px">'+
+      '<b style="color:var(--txt,#e6edf3)">Como usar</b><br>'+
+      '1. Passe o KML para o controle do drone (cartão SD, cabo ou nuvem).<br>'+
+      '2. No DJI Pilot 2: <b>Rota → Importar (KMZ/KML)</b> e escolha <b>mapeamento de área</b>. O app traça as linhas de voo dentro do retângulo.<br>'+
+      '3. Ajuste altura, sobreposição e calibração conforme o manual do drone multiespectral. Voe com luz uniforme, perto do meio-dia.<br>'+
+      '4. Gere o ortomosaico (ex.: DJI Terra) e exporte o <b>NDVI em GeoTIFF</b>.<br>'+
+      '5. No AgroLayout, abra <b>🛰 NDVI → GeoTIFF</b> e importe o arquivo: sai o NDVI de cada parcela, já descontada a bordadura.'+
+    '</div></div>';
+  document.body.appendChild(o);
+  function fechar(){ o.remove(); setTimeout(function(){ if(!$('drone-ov')) limparCamada(); }, 30000); }   // contorno fica 30 s no mapa
+  $('dr-x').onclick=fechar;
+  o.addEventListener('click', function(e){ if(e.target===o) fechar(); });
+  var atual=null;
+  function lista(){ return $('dr-esc').value==='ativo'&&ativo?[ativo]:vis; }
+  function margem(){ var n=(typeof numBR==='function')?numBR($('dr-mg').value):parseFloat($('dr-mg').value); return isNaN(n)?NaN:n; }
+  function calc(){
+    var mg=margem(), L=lista(), el=$('dr-res');
+    if(isNaN(mg)||mg<0||mg>100){ el.innerHTML='<span style="color:#e3b341">Margem: use um número entre 0 e 100 m.</span>'; $('dr-baixar').disabled=true; return; }
+    atual=retangulo(L, mg);
+    if(!atual){ el.textContent='Não achei parcelas desenhadas nesses experimentos.'; $('dr-baixar').disabled=true; return; }
+    $('dr-baixar').disabled=false;
+    el.innerHTML='Retângulo de voo: <b>'+vir(atual.comp,1)+' × '+vir(atual.larg,1)+' m</b> · <b>'+vir(atual.ha,2)+' ha</b><br>'+
+      L.length+' experimento(s) · '+nParc(L)+' parcelas'+(L.length>1?' · <span style="color:var(--mut,#8b949e)">'+L.map(function(e){ return esc(e.name); }).join(', ')+'</span>':'')+
+      '<br><span style="color:var(--mut,#8b949e)">O contorno laranja tracejado no mapa mostra a área (fica 30 s depois de fechar esta janela).</span>';
+    limparCamada();
+    try{
+      _camada=L_poly(atual.ll);
+    }catch(e){}
+  }
+  function L_poly(ll){
+    if(!window.MAP||!window.L) return null;
+    var pg=window.L.polygon(ll.map(function(p){ return [p[1],p[0]]; }), {color:'#ffa500', weight:3, dashArray:'8 6', fill:true, fillOpacity:.08, interactive:false}).addTo(MAP);
+    try{ MAP.fitBounds(pg.getBounds(), {padding:[30,30]}); }catch(e){}
+    return pg;
+  }
+  $('dr-esc').onchange=calc; $('dr-mg').oninput=calc;
+  $('dr-baixar').onclick=function(){
+    if(!atual) return;
+    var L=lista(), mg=margem();
+    var base=(typeof nomeAuto==='function')?nomeAuto('Voo drone', L):('Voo drone - '+new Date().toISOString().slice(0,10));
+    var nome=base.replace(/[\\/:*?"<>|#&']/g,'').trim();
+    var txt=kml(atual, L, mg, nome);
+    if(typeof dl==='function') dl(nome+'.kml', txt, 'application/vnd.google-earth.kml+xml');
+    avisar('✓ KML da área de voo baixado');
+  };
+  calc();
+}
+window.droneAbrir=droneAbrir;
+window._drone={retangulo:retangulo, kml:kml};
+})();
+</script>
+
 
 </body>
 </html>
