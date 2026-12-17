@@ -11508,9 +11508,19 @@ function gerarPacote(){
     var pkg=pacoteDe(ids, '', '');
     var nome='equipe_'+slug(EQ.nome)+(ids.length<(window.exps||[]).length?'_'+ids.length+'exp':'')+'_v'+EQ.versao+'.json';
     var blob=new Blob([JSON.stringify(pkg)], {type:'application/json'});
-    (esc.via==='arquivo' ? compartilharArquivo(nome, blob, 'Pacote da equipe — '+EQ.nome) : compartilhar(nome, blob, 'Pacote da equipe — '+EQ.nome)).then(function(st){
+    var nomesExp=pkg.proj.exps.map(function(e){ return e.name; }).join(', ');
+    var porLink = esc.via==='link' ? linkDe('pacote', pkg).then(function(lk){
+        if(lk.length>LINK_MAX){ msg('O pacote ficou grande demais para caber num link: vai como arquivo','ty',6000); return null; }
+        return compartilharLink('AgroLayout — '+nomesExp,
+          'Toque no link para abrir no AgroLayout '+(pkg.proj.exps.length>1?'os experimentos ':'o experimento ')+nomesExp+' e lançar os dados. '+
+          'Depois de aberto, funciona sem internet. Para devolver, toque em 📤 Enviar.', lk);
+      }).catch(function(){ return null; }) : Promise.resolve(null);
+    porLink.then(function(stLink){
+      if(stLink){ if(stLink!=='cancelado') msg('✓ Link do pacote pronto (v'+EQ.versao+')', null, 4000); return; }
+    (esc.via==='drive' ? compartilhar(nome, blob, 'Pacote da equipe — '+EQ.nome) : compartilharArquivo(nome, blob, 'Pacote da equipe — '+EQ.nome)).then(function(st){
       if(st==='cancelado'){ msg('Envio cancelado','ty'); return; }
       msg(st==='drive' ? '☁️ Pacote salvo na pasta do Drive (v'+EQ.versao+')' : st==='baixado' ? '✓ Pacote salvo: '+nome+' — envie este arquivo à pessoa' : '✓ Pacote enviado ('+nome+')', null, 6000);
+    });
     });
   });
 }
@@ -11519,19 +11529,19 @@ function escolherExpsPacote(){
   return new Promise(function(res){
     var EX=window.exps||[], atv=(window.activeExp!=null?window.activeExp:(EX[0]&&EX[0].id));
     var temDrive=false; try{ temDrive=!!(typeof window.gdDestinoArquivo==='function' && window.gdDestinoArquivo('equipe_x.json')==='pacote'); }catch(e){}
-    if(EX.length<=1 && !temDrive){ res({ids:EX.map(function(e){ return e.id; }), via:'arquivo'}); return; }
+    var temLink=(typeof CompressionStream==='function');
     var d=document.createElement('div');
     d.style.cssText='position:fixed;inset:0;z-index:7000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
     d.innerHTML='<div style="background:var(--surf,#0d1117);border:1px solid var(--bord,#30363d);border-radius:10px;padding:14px;width:min(380px,100%);color:var(--txt,#e6edf3)">'+
       '<b style="font-size:14px">Quais experimentos vão no pacote?</b>'+
       '<div style="font-size:11px;color:var(--mut,#8b949e);margin:4px 0 8px">A pessoa recebe só os marcados.</div>'+
       '<div style="max-height:45vh;overflow:auto">'+EX.map(function(e){ return '<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:5px 0"><input type="checkbox" value="'+e.id+'"'+(e.id===atv?' checked':'')+'> '+esc(e.name)+'</label>'; }).join('')+'</div>'+
-      (temDrive ?
-        '<div style="font-size:11px;color:var(--mut,#8b949e);margin-top:10px">Como mandar?</div>'+
-        '<div style="display:flex;gap:6px;margin-top:4px"><button class="agx-btn pri" id="eq-px-ok" style="flex:1">📲 Arquivo (WhatsApp)</button><button class="agx-btn" id="eq-px-dr" style="flex:1">☁️ Pasta do Drive</button></div>'+
-        '<div style="font-size:10px;color:var(--mut,#8b949e);margin-top:4px">Pelo WhatsApp a pessoa não precisa de conta Google: ela abre o arquivo e devolve as coletas em arquivo.</div>'+
-        '<button class="agx-btn" id="eq-px-no" style="width:100%;margin-top:8px">Cancelar</button></div>' :
-        '<div style="display:flex;gap:6px;margin-top:10px"><button class="agx-btn" id="eq-px-no" style="flex:1">Cancelar</button><button class="agx-btn pri" id="eq-px-ok" style="flex:2">📦 Gerar pacote</button></div></div>');
+      '<div style="font-size:11px;color:var(--mut,#8b949e);margin-top:10px">Como mandar?</div>'+
+      (temLink?'<button class="agx-btn pri" id="eq-px-lk" style="width:100%;margin-top:4px">🔗 Link pelo WhatsApp</button>'+
+        '<div style="font-size:10px;color:var(--mut,#8b949e);margin:3px 0 6px">A pessoa toca no link e o experimento já abre no AgroLayout, pronto para lançar dados. Não precisa de conta Google.</div>':'')+
+      '<div style="display:flex;gap:6px"><button class="agx-btn'+(temLink?'':' pri')+'" id="eq-px-ok" style="flex:1">📎 Arquivo</button>'+
+        (temDrive?'<button class="agx-btn" id="eq-px-dr" style="flex:1">☁️ Pasta do Drive</button>':'')+'</div>'+
+      '<button class="agx-btn" id="eq-px-no" style="width:100%;margin-top:8px">Cancelar</button></div>';
     document.body.appendChild(d);
     d.querySelector('#eq-px-no').onclick=function(){ d.remove(); res(null); };
     function ir(via){
@@ -11540,6 +11550,7 @@ function escolherExpsPacote(){
       d.remove(); res({ids:ids, via:via});
     }
     d.querySelector('#eq-px-ok').onclick=function(){ ir('arquivo'); };
+    var lk=d.querySelector('#eq-px-lk'); if(lk) lk.onclick=function(){ ir('link'); };
     var dr=d.querySelector('#eq-px-dr'); if(dr) dr.onclick=function(){ ir('drive'); };
   });
 }
@@ -11632,13 +11643,18 @@ function enviarContribuicao(tudo){
       equipe:{id:EQ.id, nome:EQ.nome}, pv:EQ.pv||0, autor:meuNome(), disp:disp(), lanc:lista, fotos:fs};
     var nome='contrib_'+slug(EQ.nome)+'_'+slug(meuNome())+'_'+carimbo()+'.json';
     var blob=new Blob([JSON.stringify(out)], {type:'application/json'});
-    return compartilhar(nome, blob, 'Coletas de '+meuNome()+' — '+EQ.nome).then(function(st){
+    var vaiDrive=false; try{ vaiDrive=!!(typeof window.gdDestinoArquivo==='function' && window.gdDestinoArquivo(nome)); }catch(e){}
+    var porLink=(!vaiDrive && !Object.keys(fs).length) ? linkDe('coleta', out).then(function(lk){
+        if(lk.length>LINK_MAX) return null;
+        return compartilharLink('Coletas de '+meuNome(), 'Coletas de '+meuNome()+' ('+lista.length+' lançamento(s)) — '+EQ.nome+'. Toque no link para receber no AgroLayout.', lk);
+      }).catch(function(){ return null; }) : Promise.resolve(null);
+    return porLink.then(function(stl){ return stl || compartilhar(nome, blob, 'Coletas de '+meuNome()+' — '+EQ.nome); }).then(function(st){
       if(st==='cancelado'){ msg('Envio cancelado — nada foi marcado como enviado','ty'); return; }
       lista.forEach(function(e){ if(!e.env) e.env=envId; });
       EQ.envios.push({id:envId, ts:agora(), n:lista.length, arquivo:nome, como:st});
       salvar(); updUI();
       if($('eq-modal') && $('eq-modal').classList.contains('on')) abrirEquipe();
-      msg(st==='drive' ? '☁️ '+lista.length+' lançamento(s) gravado(s) na pasta da equipe no Drive' : st==='baixado' ? '✓ Arquivo salvo: '+nome+' — mande-o ao pesquisador (WhatsApp, e-mail, Drive)' : '✓ '+lista.length+' lançamento(s) enviado(s)', null, 6000);
+      msg(st==='drive' ? '☁️ '+lista.length+' lançamento(s) gravado(s) na pasta da equipe no Drive' : st==='copiado' ? '✓ Link copiado: cole no WhatsApp do pesquisador' : st==='baixado' ? '✓ Arquivo salvo: '+nome+' — mande-o ao pesquisador (WhatsApp, e-mail, Drive)' : '✓ '+lista.length+' lançamento(s) enviado(s)', null, 6000);
     });
   }).catch(function(e){ msg('Erro ao preparar o envio: '+e.message,'tr'); });
 }
@@ -12155,6 +12171,48 @@ function carregarThumbsParcela(ctx){
   }).catch(function(){});
 }
 
+/* (v62) pacote e coletas dentro de um link: a pessoa toca no WhatsApp e já abre no AgroLayout.
+   O conteúdo vai comprimido depois do "#" do endereço, então não passa pelo servidor do site. */
+var LINK_MAX=60000;
+var SITE_LINK=/github\.io$/.test(location.hostname) ? location.origin+location.pathname.replace(/index\.html$/,'') : 'https://rodrigodanielrs-prog.github.io/Agrolyaut-/';
+var _linkPend=(/^#(pacote|coleta)=/.test(location.hash||'')) ? location.hash : null;
+if(_linkPend){ try{ localStorage.setItem('agrolayout-tut-done','1'); }catch(e){} }   // quem chega por link vai lançar dados
+function b64u(u){ var s='', i; for(i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null, u.subarray(i,i+0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function deb64u(t){ t=t.replace(/-/g,'+').replace(/_/g,'/'); while(t.length%4) t+='='; var s=atob(t), u=new Uint8Array(s.length); for(var i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+function comprimir(txt){
+  if(typeof CompressionStream!=='function') return Promise.reject(new Error('este navegador não comprime'));
+  return new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer().then(function(b){ return new Uint8Array(b); });
+}
+function descomprimir(u){ return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+function linkDe(tipo, obj){ return comprimir(JSON.stringify(obj)).then(function(u){ return SITE_LINK+'#'+tipo+'='+b64u(u); }); }
+/* manda o texto com o link pelo compartilhar do celular (WhatsApp); sem ele, abre o WhatsApp Web */
+function compartilharLink(titulo, texto, link){
+  var txt=texto+'\n\n'+link;
+  if(navigator.share) return navigator.share({title:titulo, text:txt}).then(function(){ return 'compartilhado'; }, function(e){ return (e && e.name==='AbortError') ? 'cancelado' : copiarLink(txt); });
+  window.open('https://wa.me/?text='+encodeURIComponent(txt), '_blank'); return Promise.resolve('compartilhado');
+}
+function copiarLink(txt){
+  if(navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(txt).then(function(){ msg('✓ Link copiado: cole no WhatsApp', null, 5000); return 'copiado'; }, function(){ prompt('Copie e cole no WhatsApp:', txt); return 'copiado'; });
+  prompt('Copie e cole no WhatsApp:', txt); return Promise.resolve('copiado');
+}
+/* ao abrir o AgroLayout por um desses links */
+function lerDoLink(){
+  if(!_linkPend) return;
+  var m=_linkPend.match(/^#(pacote|coleta)=(.+)$/); _linkPend=null;
+  try{ history.replaceState(null, '', location.pathname+location.search); }catch(e){}
+  if(!m) return;
+  descomprimir(deb64u(m[2])).then(function(t){ return JSON.parse(t); }).then(function(o){
+    var c=document.getElementById('agx-inicio'); if(c) c.remove();
+    try{ if(typeof tutClose==='function') tutClose(); }catch(e){}
+    if(m[1]==='pacote'){
+      if(!o || o.formato!=='agrolayout-pacote-equipe') throw new Error('o link não traz um pacote do AgroLayout');
+      abrirPacote(o);
+    } else {
+      receberObjs([{obj:o, nome:'link de '+(o.autor||'colaborador')}]);
+    }
+  }).catch(function(e){ msg('Este link não abriu ('+(e && e.message || e)+'). Peça para mandar de novo.', 'tr', 9000); });
+}
+
 /* (v62) pacote com só os experimentos escolhidos para uma pessoa (o resto do mapa não vai junto) */
 function garantirCoord(nomeConta){
   if(isCoord()) return;
@@ -12223,7 +12281,7 @@ window.eqAbrirGaleria=abrirGaleria;
 window._eq={estado:function(){ return EQ; }, manejo:function(){ return MAN; }, montarRevisao:montarRevisao, receberObjs:receberObjs,
   aplicarRevisao:aplicarRevisao, desfazerLote:desfazerLote, abrirPacote:abrirPacote, norm:norm, igual:igual, rev:function(){ return _rev; },
   setRevEsc:function(i,v){ _rev.itens[i].esc=v; }, gerarPacote:gerarPacote, enviar:enviarContribuicao, fotos:FOTOS,
-  salvarFotoCob:salvarFotoCob, pacoteDe:pacoteDe, metaPut:function(m){ return fReq('meta','readwrite',function(s){ return s.put(m); }); }};
+  salvarFotoCob:salvarFotoCob, pacoteDe:pacoteDe, linkDe:linkDe, metaPut:function(m){ return fReq('meta','readwrite',function(s){ return s.put(m); }); }};
 
 /* ganchos que trocam funções globais: instalados já, antes do app restaurar o projeto */
 instalarGanchosColeta();
@@ -12231,6 +12289,11 @@ instalarBloqueios();
 instalarGanchosUI();
 window.addEventListener('load', function(){
   try{ injectCSS(); injectUI(); aplicarModo(); try{ renderExpPanel(); }catch(e){} }catch(e){ console.error('eq', e); }
+  if(_linkPend) setTimeout(lerDoLink, 1500);   // (v62) chegou por link de pacote ou de coletas
+});
+/* (v62) link tocado com o AgroLayout já aberto: o navegador só troca o "#" e não recarrega a página */
+window.addEventListener('hashchange', function(){
+  if(/^#(pacote|coleta)=/.test(location.hash||'')){ _linkPend=location.hash; lerDoLink(); }
 });
 })();
 </script>
