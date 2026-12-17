@@ -13057,25 +13057,51 @@ function pegarArquivo(cam){
 function analisarETela(){
   carregarImg(S.foto.data).then(function(img){
     if(!S) return;
-    var p=par(S.vr), r=calcular(img, p, true);
-    S.pct=r.pct;
+    S.img=img;
+    var pa=par(S.vr);
+    S.p={rg:pa.rg, bg:pa.bg, eg:pa.eg, alt:pa.alt};   // começa nos limiares da avaliação
     var o=$('cob-ov');
     o.innerHTML='<div class="cob-top">'+tituloHTML()+'</div>'+
       '<div class="cob-res"><div class="cob-grid">'+
         '<div class="cob-cel"><canvas id="cob-c1"></canvas><span class="cob-tag">Foto</span></div>'+
         '<div class="cob-cel"><canvas id="cob-c2"></canvas><span class="cob-tag">Planta (verde)</span></div></div>'+
-        '<div class="cob-num">'+vir(r.pct,1)+'<span> %</span></div>'+
-        '<div class="cob-info">Cobertura verde · '+parTxt(p)+'<br>'+
-          (S.incl!=null?'Inclinação na hora da foto: '+vir(S.incl,1)+'°':'Inclinação não medida ('+esc(S.fonte)+')')+
-          '<br>Confira na máscara se o verde marcado é só planta. Se pegou palha, solo ou sombra, ajuste os limiares da avaliação (⚙ na coleta).</div>'+
+        '<div class="cob-num" id="cob-pct"></div>'+
+        '<div class="cob-sl"><span>Ajuste: excesso de verde maior que</span><b id="cob-r-veg"></b></div>'+
+        '<input type="range" id="cob-r-eg" min="0" max="80" step="1">'+
+        '<div class="cob-chips" id="cob-r-chips">'+[10,12,15,20,25,30].map(function(n){ return '<span class="cob-chip" data-eg="'+n+'">'+n+'</span>'; }).join('')+'</div>'+
+        '<details style="margin-top:8px"><summary class="cob-info" style="cursor:pointer">Mais ajustes (R/G e B/G)</summary>'+
+          '<div class="cob-sl"><span>R/G menor que</span><b id="cob-r-vrg"></b></div><input type="range" id="cob-r-rg" min="0.5" max="1.5" step="0.01">'+
+          '<div class="cob-sl"><span>B/G menor que</span><b id="cob-r-vbg"></b></div><input type="range" id="cob-r-bg" min="0.5" max="1.5" step="0.01">'+
+        '</details>'+
+        '<div class="cob-info" id="cob-r-info" style="margin-top:8px"></div>'+
       '</div>'+
-      '<div class="cob-bar"><button class="cob-btn" id="cob-ref">↺ Refazer</button><button class="cob-btn pri" id="cob-usar">✓ Usar '+vir(r.pct,1)+' %</button></div>';
-    var c1=$('cob-c1'); c1.width=r.w; c1.height=r.h; c1.getContext('2d').drawImage(img,0,0,r.w,r.h);
-    var c2=$('cob-c2'); c2.width=r.w; c2.height=r.h; c2.getContext('2d').putImageData(r.mask,0,0);
+      '<div class="cob-bar"><button class="cob-btn" id="cob-ref">↺ Refazer</button><button class="cob-btn pri" id="cob-usar"></button></div>';
+    var r0=calcular(img, S.p, false);
+    var c1=$('cob-c1'); c1.width=r0.w; c1.height=r0.h; c1.getContext('2d').drawImage(img,0,0,r0.w,r0.h);
+    $('cob-r-eg').value=S.p.eg; $('cob-r-rg').value=S.p.rg; $('cob-r-bg').value=S.p.bg;
+    function lerAjuste(){ S.p.eg=parseFloat($('cob-r-eg').value); S.p.rg=parseFloat($('cob-r-rg').value); S.p.bg=parseFloat($('cob-r-bg').value); redesenhar(); }
+    ['cob-r-eg','cob-r-rg','cob-r-bg'].forEach(function(id){ $(id).oninput=lerAjuste; });
+    [].forEach.call(document.querySelectorAll('#cob-r-chips .cob-chip'), function(c){ c.onclick=function(){ $('cob-r-eg').value=c.getAttribute('data-eg'); lerAjuste(); }; });
     $('cob-x').onclick=fecharTudo;
-    $('cob-ref').onclick=function(){ S.foto=null; telaCamera(); };
+    $('cob-ref').onclick=function(){ S.foto=null; S.img=null; telaCamera(); };
     $('cob-usar').onclick=usar;
+    redesenhar();
   }).catch(function(e){ avisar('Erro na análise: '+e.message,'tr'); });
+}
+function difere(p, q){ return Math.abs(p.rg-q.rg)>1e-9||Math.abs(p.bg-q.bg)>1e-9||Math.abs(p.eg-q.eg)>1e-9; }
+function redesenhar(){
+  if(!S||!S.img) return;
+  var r=calcular(S.img, S.p, true), c2=$('cob-c2');
+  S.pct=r.pct;
+  c2.width=r.w; c2.height=r.h; c2.getContext('2d').putImageData(r.mask,0,0);
+  $('cob-pct').innerHTML=vir(r.pct,1)+'<span> %</span>';
+  $('cob-r-veg').textContent=vir(S.p.eg,0); $('cob-r-vrg').textContent=vir(S.p.rg,2); $('cob-r-vbg').textContent=vir(S.p.bg,2);
+  [].forEach.call(document.querySelectorAll('#cob-r-chips .cob-chip'), function(c){ c.classList.toggle('on', +c.getAttribute('data-eg')===S.p.eg); });
+  var pa=par(S.vr), mud=difere(S.p, pa);
+  $('cob-r-info').innerHTML='Avaliação: '+parTxt(pa)+(mud?'<br><b style="color:#e3b341">Ajuste diferente do da avaliação.</b> Ao usar, você escolhe se vale só para esta foto ou para a avaliação toda.':'')+'<br>'+
+    (S.incl!=null?'Inclinação na hora da foto: '+vir(S.incl,1)+'°':'Inclinação não medida ('+esc(S.fonte)+')')+
+    '<br>Mexa no ajuste até o verde da máscara cobrir só as plantas (sem palha, solo ou sombra).';
+  $('cob-usar').textContent='✓ Usar '+vir(r.pct,1)+' %';
 }
 function valorNaColeta(o, vr, s, txt){
   var ns=nSub(vr);
@@ -13085,24 +13111,59 @@ function valorNaColeta(o, vr, s, txt){
     arr[s]=txt; o[vr.id]=arr;
   } else o[vr.id]=txt;
 }
+/* pergunta se o ajuste feito na foto vale só para ela ou para a avaliação toda */
+function escolherAlcance(){
+  return new Promise(function(res){
+    var colab=ehColab();
+    var d=document.createElement('div');
+    d.style.cssText='position:fixed;inset:0;z-index:6600;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+    d.innerHTML='<div style="background:#0d1117;border:1px solid #30363d;border-radius:10px;padding:16px;max-width:380px;color:#e6edf3">'+
+      '<b style="font-size:14px">O ajuste vale para quê?</b>'+
+      '<div class="cob-info" style="margin:8px 0 12px">Esta foto: '+parTxt(S.p)+'<br>Avaliação: '+parTxt(par(S.vr))+'</div>'+
+      '<button class="cob-btn pri" id="cob-al-toda" style="width:100%;margin-bottom:8px"'+(colab?' disabled':'')+'>Toda a avaliação<br><small style="font-weight:400">recalcula as outras fotos com este ajuste</small></button>'+
+      '<button class="cob-btn" id="cob-al-so" style="width:100%;margin-bottom:8px">Só esta foto<br><small>as outras ficam como estão</small></button>'+
+      (colab?'<div class="cob-info" style="margin-bottom:8px">🔒 Só o coordenador muda o ajuste da avaliação.</div>':'')+
+      '<button class="cob-btn" id="cob-al-volta" style="width:100%">Voltar</button></div>';
+    document.body.appendChild(d);
+    function fim(v){ d.remove(); res(v); }
+    $('cob-al-toda').onclick=function(){ fim('toda'); };
+    $('cob-al-so').onclick=function(){ fim('so'); };
+    $('cob-al-volta').onclick=function(){ fim(null); };
+  });
+}
 function usar(){
-  var b=$('cob-usar'); if(b) b.disabled=true;
-  var vr=S.vr, s=S.s, ctx=S.ctx, p=par(vr), pct=Math.round(S.pct*10)/10;
-  var info={v:vr.id, s:s, pct:pct, rg:p.rg, bg:p.bg, eg:p.eg, alt:p.alt||'', incl:S.incl, fonte:S.fonte, metodo:'Patrignani & Ochsner (2015)'};
-  var leg=vr.name+(nSub(vr)>1?' foto '+(s+1):'');
-  var E=window._eq;
-  var gravarFoto=(E&&E.salvarFotoCob)?E.salvarFotoCob(S.foto.canvas, S.foto.data, ctx, info, leg):Promise.resolve(null);
-  gravarFoto.catch(function(e){ avisar('A foto não foi guardada ('+e.message+'), mas o valor foi salvo','ty',6000); })
-  .then(function(){
-    var d=coletaGet(ctx.expId, ctx.b, ctx.t), o={};
-    Object.keys(d).forEach(function(k){ if(k!=='_meta') o[k]=d[k]; });
-    valorNaColeta(o, vr, s, vir(pct,1));
-    coletaSet(ctx.expId, ctx.b, ctx.t, o);
-    var exp=getExp(ctx.expId);
-    fecharTudo();
-    try{ if(exp) drawExp(exp); }catch(e){}
-    try{ if(window._coletaAtual) coletaRender(); }catch(e){}
-    avisar('✓ Cobertura '+vir(pct,1)+' % salva com a foto');
+  var pa=par(S.vr);
+  var passo=difere(S.p, pa)?escolherAlcance():Promise.resolve('igual');
+  passo.then(function(alc){
+    if(!alc||!S) return;
+    var b=$('cob-usar'); if(b) b.disabled=true;
+    var vr=S.vr, s=S.s, ctx=S.ctx, p={rg:S.p.rg, bg:S.p.bg, eg:S.p.eg, alt:pa.alt}, pct=Math.round(S.pct*10)/10;
+    if(alc==='toda'){
+      try{ snapshotState(); }catch(e){}
+      vr.cob={rg:p.rg, bg:p.bg, eg:p.eg, alt:pa.alt||''};
+      try{ autoSaveProject(); }catch(e){}
+      try{ renderVars(); }catch(e){}
+    }
+    var info={v:vr.id, s:s, pct:pct, rg:p.rg, bg:p.bg, eg:p.eg, alt:p.alt||'', incl:S.incl, fonte:S.fonte, metodo:'Patrignani & Ochsner (2015)', proprio:alc==='so'};
+    var leg=vr.name+(nSub(vr)>1?' foto '+(s+1):'')+(alc==='so'?' ajuste proprio ExG '+vir(p.eg,0):'');
+    var E=window._eq;
+    var gravarFoto=(E&&E.salvarFotoCob)?E.salvarFotoCob(S.foto.canvas, S.foto.data, ctx, info, leg):Promise.resolve(null);
+    gravarFoto.catch(function(e){ avisar('A foto não foi guardada ('+e.message+'), mas o valor foi salvo','ty',6000); })
+    .then(function(){
+      var d=coletaGet(ctx.expId, ctx.b, ctx.t), o={};
+      Object.keys(d).forEach(function(k){ if(k!=='_meta') o[k]=d[k]; });
+      valorNaColeta(o, vr, s, vir(pct,1));
+      coletaSet(ctx.expId, ctx.b, ctx.t, o);
+      var exp=getExp(ctx.expId);
+      fecharTudo();
+      try{ if(exp) drawExp(exp); }catch(e){}
+      if(alc==='toda') return recalcular(vr).then(function(n){
+        try{ if(window._coletaAtual) coletaRender(); }catch(e){}
+        avisar('✓ '+vir(pct,1)+' % salvo. Ajuste da avaliação trocado e '+n+' foto(s) recalculada(s)','',5000);
+      });
+      try{ if(window._coletaAtual) coletaRender(); }catch(e){}
+      avisar('✓ Cobertura '+vir(pct,1)+' % salva com a foto'+(alc==='so'?' (ajuste só desta foto)':''));
+    });
   });
 }
 /* chamado pelo botão 📷 da coleta */
@@ -13171,7 +13232,8 @@ function cobAjustes(varId){
   porUI(p);
   fotosDaVar(vr.id).then(function(L){
     fotos=L;
-    $('cob-aj-n').textContent=L.length?(L.length+' foto(s) já tirada(s) nesta avaliação. A prévia usa a mais recente.'):'';
+    var nPr=L.filter(function(m){ return m.cob.proprio; }).length;
+    $('cob-aj-n').textContent=L.length?(L.length+' foto(s) já tirada(s) nesta avaliação'+(nPr?', '+nPr+' com ajuste próprio (não mudam aqui)':'')+'. A prévia usa a mais recente.'):'';
     if(!L.length){ $('cob-aj-prev').innerHTML='<div class="cob-info" style="grid-column:1/-1;padding:10px 0">Ainda não há foto nesta avaliação. Depois da primeira foto, a prévia aparece aqui e muda junto com os limiares.</div>'; return; }
     return window._eq.fotos.img(L[0].id).then(carregarImg).then(function(im){
       img=im;
@@ -13191,8 +13253,9 @@ function cobAjustes(varId){
       try{ renderVars(); }catch(e){}
     }
     if(JSON.stringify(q)===orig){ fechar(); return; }
-    if(!mudouCalc||!fotos.length){ gravar(); fechar(); try{ if(window._coletaAtual) coletaRender(); }catch(e){} avisar('✓ Limiares salvos'); return; }
-    if(!confirm('Para todas as parcelas seguirem o mesmo critério, as '+fotos.length+' foto(s) desta avaliação serão recalculadas com os novos limiares.\n\nContinuar?')) return;
+    var nRec=fotos.filter(function(m){ return !m.cob.proprio; }).length;
+    if(!mudouCalc||!nRec){ gravar(); fechar(); try{ if(window._coletaAtual) coletaRender(); }catch(e){} avisar('✓ Limiares salvos'); return; }
+    if(!confirm('Para todas as parcelas seguirem o mesmo critério, as '+nRec+' foto(s) desta avaliação serão recalculadas com os novos limiares'+(nRec<fotos.length?' (as com ajuste próprio ficam como estão)':'')+'.\n\nContinuar?')) return;
     gravar();
     $('cob-salv').disabled=true;
     recalcular(vr, function(i,n){ $('cob-aj-n').textContent='Recalculando '+i+' de '+n+'…'; }).then(function(n){
@@ -13205,6 +13268,7 @@ function cobAjustes(varId){
 function recalcular(vr, progresso){
   var p=par(vr), E=window._eq;
   return fotosDaVar(vr.id).then(function(L){
+    L=L.filter(function(m){ return !m.cob.proprio; });   // fotos com ajuste próprio mantêm o ajuste delas
     var feitos=0, porParc={};
     return L.reduce(function(pr, m){
       return pr.then(function(){
