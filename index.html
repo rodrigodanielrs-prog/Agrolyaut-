@@ -12978,6 +12978,7 @@ function lerConviteURL(){
     var q=new URLSearchParams(location.search);
     if(!q.get('convite') || !q.get('p')) return;
     localStorage.setItem(CVKEY, JSON.stringify({p:q.get('p'), c:q.get('c')||'', f:q.get('f')||'', n:q.get('n')||'', ts:Date.now()}));
+    localStorage.setItem('agrolayout-tut-done','1');   // quem chega por convite vai lançar dados: sem o tutorial de montar mapas
     history.replaceState(null, '', location.pathname);   // recarregar não repete o convite
   }catch(e){}
 }
@@ -13024,6 +13025,7 @@ function aceitarConvite(cv){
 function mostrarConvite(){
   var cv=conviteAtual(); if(!cv) return;
   var ini=document.getElementById('agx-inicio'); if(ini) ini.remove();   // a tela "qual mapa abrir" não faz sentido aqui
+  try{ if(typeof tutClose==='function') tutClose(); }catch(e){}
   var amb=ambiente();
   var h='<div class="agx-sec"><div class="agx-ttl">📨 Convite para lançar dados</div>'+
     '<div class="agx-card cur"><div class="agx-nm">📁 '+esc(cv.n||'Ensaio')+'</div></div>'+
