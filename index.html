@@ -12173,13 +12173,30 @@ function pacoteDe(expIds, para, nomeConta){
   var p=projetoAtual(), ok={};
   expIds.forEach(function(id){ ok[String(id)]=1; });
   var exps=(p.exps||[]).filter(function(e){ return ok[String(e.id)]; });
-  var vars=(p.vars||[]).filter(function(v){ return !(v.soExps&&v.soExps.length) || v.soExps.some(function(id){ return ok[String(id)]; }); });
+  /* variáveis: só as que valem para os experimentos escolhidos (mesma regra de varsDoExp) */
+  var doGuia={};
+  exps.forEach(function(e){ ((e.guia&&e.guia.varIds)||[]).forEach(function(id){ doGuia[String(id)]=1; }); });
+  var vars=(p.vars||[]).filter(function(v){
+    if(v.guia) return !!doGuia[String(v.id)];
+    if(v.soExps&&v.soExps.length) return v.soExps.some(function(id){ return ok[String(id)]; });
+    return true;   // variável criada à mão que vale para todos
+  });
+  /* talhões: só aquele em que cada experimento está (os outros nomes da área não vão) */
+  function dentro(lng, lat, anel){
+    var c=false; for(var i=0,j=anel.length-1;i<anel.length;j=i++){ var a=anel[i], b=anel[j];
+      if(((a[1]>lat)!==(b[1]>lat)) && (lng<(b[0]-a[0])*(lat-a[1])/(b[1]-a[1])+a[0])) c=!c; } return c;
+  }
+  var e1=(p.e1||[]).filter(function(f){
+    if(f.type!=='area') return false;
+    var g=f.gj&&f.gj.geometry, anel=g&&g.type==='Polygon'&&g.coordinates&&g.coordinates[0];
+    return exps.some(function(e){ return (e.encaixe&&e.encaixe.talhao&&e.encaixe.talhao===f.uid) || (anel && dentro(e.lng, e.lat, anel)); });
+  });
   var coleta={};
   Object.keys(p.coleta||{}).forEach(function(k){ if(ok[k.split('_B')[0]]) coleta[k]=p.coleta[k]; });
   var manejo=(p.manejo||[]).filter(function(m){ return ok[String(m.expId)]; });
   var eqPub={id:EQ.id, nome:EQ.nome, criado:EQ.criado, coord:{nome:EQ.coord.nome}, versao:EQ.versao, papel:'colaborador'};
   var pkg={formato:'agrolayout-pacote-equipe', v:1, gerado:agora(), app:'AgroLayout', para:para||'', expIds:exps.map(function(e){ return e.id; }),
-    proj:{version:4, e1:p.e1||[], exps:exps, vars:vars, coleta:coleta, manejo:manejo, equipe:eqPub}};
+    proj:{version:4, e1:e1, exps:exps, vars:vars, coleta:coleta, manejo:manejo, equipe:eqPub}};
   try{ if(typeof window.gdInfoPacote==='function'){ var gdi=window.gdInfoPacote(); if(gdi){ pkg.drive=gdi; delete pkg.drive.pacoteFile; } } }catch(e){}   // o arquivo da pessoa é outro
   return pkg;
 }
