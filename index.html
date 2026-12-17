@@ -12087,41 +12087,20 @@ window.addEventListener('load', function(){
 })();
 </script>
 <script>
-if('serviceWorker' in navigator && location.protocol !== 'file:'){
-  var swCode = `const CACHE = 'agrolayout-v2';
-const TILES = 'agrolayout-tiles-v1';
-
-self.addEventListener('install', e => {
-  self.skipWaiting();
-});
-self.addEventListener('activate', e => {
-  e.waitUntil(clients.claim());
-});
-self.addEventListener('fetch', e => {
-  const url = e.request.url;
-  // Cache map tiles for offline use
-  if (url.includes('google.com/vt') || url.includes('tile.openstreetmap') || url.includes('cartocdn')) {
-    e.respondWith(
-      caches.open(TILES).then(cache =>
-        cache.match(e.request).then(cached => {
-          if (cached) return cached;
-          return fetch(e.request).then(res => {
-            if (res.ok) cache.put(e.request, res.clone());
-            return res;
-          }).catch(() => cached || new Response('', {status:503}));
-        })
-      )
-    );
-    return;
-  }
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
-});
-`;
-  var swBlob = new Blob([swCode], {type:'application/javascript'});
-  var swUrl  = URL.createObjectURL(swBlob);
-  navigator.serviceWorker.register(swUrl)
-    .then(function(){ console.log('SW ok'); })
-    .catch(function(e){ console.log('SW skip:', e.message); });
+/* (v62) app guardado no aparelho para abrir sem internet.
+   O service worker precisa ser um arquivo (sw.js) ao lado do index.html: navegador não aceita um criado na hora (blob). */
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  navigator.serviceWorker.register('./sw.js')
+    .then(function(){ return navigator.serviceWorker.ready; })
+    .then(function(){
+      try{
+        if(!localStorage.getItem('agrolayout-offline-ok')){
+          localStorage.setItem('agrolayout-offline-ok','1');
+          setTimeout(function(){ try{ toast('📶 AgroLayout guardado neste aparelho: já abre sem internet','',6000); }catch(e){} }, 3000);
+        }
+      }catch(e){}
+    })
+    .catch(function(e){ console.log('SW indisponível:', e.message); });
 }
 </script>
 <script>
@@ -12691,6 +12670,7 @@ function ocupado(bt, txt, prom){
 function falha(e){ msg('Drive: '+(e && e.message || e), 'tr', 8000); abrirPainel(true); }
 
 function abrirPainel(soAtualizar){
+  if(!soAtualizar && conviteAtual()){ mostrarConvite(); return; }   // (v62) convite recebido e ainda não aceito
   var m0=$('gd-modal'); if(soAtualizar && !(m0 && m0.classList.contains('on'))) return;
   var amb=ambiente(), rec=lig(), p=papel(), c=colabAtual(), h='';
   if(amb!=='web') h+='<div class="agx-sec"><div class="gd-warn">'+esc(avisoAmb())+'</div></div>';
@@ -12745,6 +12725,14 @@ function abrirPainel(soAtualizar){
        '<div class="agx-note" style="margin:0 0 6px">Cada pessoa vê a pasta (Leitor) e pode gravar só em "Coletas da equipe" e "Fotos" (Editor). O Google avisa por e-mail.</div>'+
        '<textarea class="agx-inp" id="gd-emails" rows="2" style="width:100%;box-sizing:border-box" placeholder="email1@gmail.com, email2@setrem.com.br"></textarea>'+
        '<div class="gd-row"><button class="agx-btn" id="gd-share"'+(tokOk()?'':' disabled')+'>👥 Dar acesso</button><button class="agx-btn" id="gd-quem"'+(tokOk()?'':' disabled')+'>Quem tem acesso</button></div><div id="gd-acessos"></div></div>';
+    /* (v62) convite por link */
+    h+='<div class="agx-sec"><div class="agx-ttl">📲 Convite pelo WhatsApp</div>'+
+       (rec.pacoteFile ?
+         '<div class="agx-note" style="margin:0 0 6px">A pessoa toca no link, entra com o Google e o ensaio já abre no celular dela, com as coletas indo para esta pasta. Dê o acesso ao e-mail dela acima antes de mandar.</div>'+
+         '<div class="gd-row"><button class="agx-btn pri" id="gd-conv">📲 Enviar convite</button><button class="agx-btn" id="gd-conv-cp">🔗 Copiar link</button></div>' :
+         '<div class="agx-note" style="margin:0 0 6px">Primeiro gere o pacote da equipe: 👥 Equipe → 📦 Enviar pacote à equipe (com o Drive ligado, ele vai para a pasta Projeto). Depois o convite fica disponível aqui.</div>'+
+         '<div class="gd-row"><button class="agx-btn" id="gd-conv-eq">👥 Abrir Equipe</button></div>')+
+       '<div class="agx-note">Enquanto o app estiver "em teste" no Google Cloud, o e-mail da pessoa também precisa estar na lista de usuários de teste.</div></div>';
     h+='<div class="agx-sec"><button class="agx-btn dan" id="gd-desligar">Desligar este mapa da pasta</button><div class="agx-note">Não apaga nada no Drive nem no aparelho; só para de salvar lá.</div></div>';
   }
   var bg=caixa(h);
@@ -12781,10 +12769,13 @@ function abrirPainel(soAtualizar){
   on('gd-lib', function(){ liberarColetas(); });
   on('gd-share', function(bt){
     ocupado(bt, 'Compartilhando…', compartilharEquipe(bg.querySelector('#gd-emails').value||'')).then(function(n){
-      msg('✓ Acesso dado a '+n+' pessoa(s)', null, 5000); bg.querySelector('#gd-emails').value='';
+      msg('✓ Acesso dado a '+n+' pessoa(s)'+(rec.pacoteFile?'. Agora toque em 📲 Enviar convite':''), null, 6000); bg.querySelector('#gd-emails').value='';
       var q=bg.querySelector('#gd-quem'); if(q) q.click();
     }).catch(falha);
   });
+  on('gd-conv', function(){ enviarConvite(rec); });
+  on('gd-conv-cp', function(){ copiarConvite(rec); });
+  on('gd-conv-eq', function(){ var m=$('gd-modal'); if(m) m.classList.remove('on'); if(window.eqAbrir) window.eqAbrir(); });
   on('gd-quem', function(bt){
     ocupado(bt, 'Buscando…', Promise.all([acessos(rec.pasta), rec.sub && rec.sub.coletas ? acessos(rec.sub.coletas) : []])).then(function(r){
       var ed={}; r[1].forEach(function(x){ if(x.role==='writer') ed[x.emailAddress]=1; });
@@ -12803,18 +12794,125 @@ function abrirPainel(soAtualizar){
   });
 }
 
+/* ───────────── (v62) convite por link (WhatsApp) ─────────────
+   O pesquisador manda um link; a pessoa abre no celular, entra com o Google e confirma
+   no seletor (que já vem só com os itens do ensaio). O pacote abre e a pasta das coletas
+   fica liberada, sem procurar nada no Drive. */
+var CVKEY='agrolayout-convite';
+function linkConvite(rec){
+  if(!rec || !rec.pacoteFile) return null;
+  var s=rec.sub||{};
+  return SITE+'?convite=1&p='+qs(rec.pacoteFile)+(s.coletas?'&c='+qs(s.coletas):'')+(s.fotos?'&f='+qs(s.fotos):'')+'&n='+qs(rec.nome||'');
+}
+function textoConvite(rec, link){
+  return 'Convite para lançar dados no AgroLayout: ensaio "'+(rec.nome||'')+'".\n\n'+
+    '1. Abra o link no Chrome do celular\n'+
+    '2. Toque em "Entrar com Google" (use o e-mail que eu cadastrei)\n'+
+    '3. Na janela do Google, marque os itens e toque em Selecionar\n\n'+link;
+}
+function enviarConvite(rec){
+  var link=linkConvite(rec); if(!link) return;
+  var txt=textoConvite(rec, link);
+  if(navigator.share){ navigator.share({title:'Convite AgroLayout', text:txt}).catch(function(){}); return; }
+  window.open('https://wa.me/?text='+qs(txt), '_blank');
+}
+function copiarConvite(rec){
+  var link=linkConvite(rec); if(!link) return;
+  var ok=function(){ msg('✓ Link copiado. Cole no WhatsApp da pessoa', null, 4000); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(ok, function(){ prompt('Copie o link:', link); });
+  else prompt('Copie o link:', link);
+}
+function lerConviteURL(){
+  try{
+    var q=new URLSearchParams(location.search);
+    if(!q.get('convite') || !q.get('p')) return;
+    localStorage.setItem(CVKEY, JSON.stringify({p:q.get('p'), c:q.get('c')||'', f:q.get('f')||'', n:q.get('n')||'', ts:Date.now()}));
+    history.replaceState(null, '', location.pathname);   // recarregar não repete o convite
+  }catch(e){}
+}
+function conviteAtual(){ try{ return JSON.parse(localStorage.getItem(CVKEY)||'null'); }catch(e){ return null; } }
+/* seletor do Google já filtrado nos itens do convite */
+function escolherIds(ids, titulo){
+  return libPicker().then(function(){
+    return new Promise(function(res){
+      var gp=google.picker, v=new gp.DocsView(gp.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true);
+      if(typeof v.setFileIds==='function') v.setFileIds(ids.join(','));
+      new gp.PickerBuilder().setAppId(APP_ID).setOAuthToken(tok).setDeveloperKey(API_KEY)
+        .setLocale('pt-BR').setTitle(titulo).addView(v).enableFeature(gp.Feature.MULTISELECT_ENABLED)
+        .setCallback(function(d){
+          if(d.action===gp.Action.PICKED) res(d.docs||[]);
+          else if(d.action===gp.Action.CANCEL) res([]);
+        }).build().setVisible(true);
+    });
+  });
+}
+function aceitarConvite(cv){
+  return token(true).then(function(){ return quem(); }).then(function(){
+    return escolherIds([cv.p, cv.c, cv.f].filter(Boolean), 'Marque os itens do ensaio e toque em Selecionar');
+  }).then(function(docs){
+    var ids=docs.map(function(d){ return d.id; });
+    if(ids.indexOf(cv.p)<0){
+      throw new Error(docs.length ? 'faltou marcar o pacote do ensaio (arquivo pacote_equipe…). Tente de novo e marque todos os itens.' :
+        'a janela do Google foi fechada ou veio vazia. Se veio vazia, a conta '+(ST.conta||'usada')+' ainda não recebeu acesso: peça ao pesquisador para dar acesso a este e-mail.');
+    }
+    return baixarTxt(cv.p).then(function(t){
+      var o; try{ o=JSON.parse(t); }catch(e){ throw new Error('o arquivo do convite não é um pacote válido'); }
+      if(o.formato!=='agrolayout-pacote-equipe') throw new Error('o arquivo do convite não é um pacote de equipe do AgroLayout');
+      var eid=o.proj && o.proj.equipe && o.proj.equipe.id;
+      window.gdGuardarPacote(eid, Object.assign({}, o.drive||{}, {pacoteFile:cv.p}));
+      var c=ST.colab[eid]||{};
+      if(cv.c && ids.indexOf(cv.c)>=0){ c.coletas=cv.c; c.coletasOk=true; }
+      if(cv.f && ids.indexOf(cv.f)>=0){ c.fotos=cv.f; }
+      ST.colab[eid]=c; gravar();
+      try{ localStorage.removeItem(CVKEY); }catch(e){}
+      if(window._eq && window._eq.abrirPacote) window._eq.abrirPacote(o);
+      return {coletas:!!c.coletasOk};
+    });
+  });
+}
+function mostrarConvite(){
+  var cv=conviteAtual(); if(!cv) return;
+  var ini=document.getElementById('agx-inicio'); if(ini) ini.remove();   // a tela "qual mapa abrir" não faz sentido aqui
+  var amb=ambiente();
+  var h='<div class="agx-sec"><div class="agx-ttl">📨 Convite para lançar dados</div>'+
+    '<div class="agx-card cur"><div class="agx-nm">📁 '+esc(cv.n||'Ensaio')+'</div></div>'+
+    (amb!=='web'?'<div class="gd-warn">'+esc(avisoAmb())+'</div>':'')+
+    '<div class="gd-st" style="line-height:1.6">1. Entre com a conta Google que o pesquisador cadastrou.<br>'+
+      '2. Na janela do Google, marque os itens que aparecem e toque em <b>Selecionar</b>.<br>'+
+      'Pronto: o ensaio abre aqui e você já pode lançar dados, mesmo sem internet no campo.</div>'+
+    (ST.conta?'<div class="agx-note">Conta já usada neste aparelho: <b>'+esc(ST.conta)+'</b></div>':'')+
+    '<div class="gd-row"><button class="agx-btn pri" id="gd-cv-ir"'+(amb!=='web'?' disabled':'')+'>Entrar com Google e abrir o ensaio</button></div>'+
+    '<div class="gd-row"><button class="agx-btn" id="gd-cv-depois">Depois</button><button class="agx-btn dan" id="gd-cv-desc">Descartar convite</button></div>'+
+    '<div id="gd-cv-st" class="agx-note"></div></div>';
+  var bg=caixa(h);
+  var st=bg.querySelector('#gd-cv-st');
+  bg.querySelector('#gd-cv-depois').onclick=function(){ var m=$('gd-modal'); if(m) m.classList.remove('on'); msg('O convite fica guardado: toque em ☁️ para continuar', null, 5000); };
+  bg.querySelector('#gd-cv-desc').onclick=function(){ if(!confirm('Descartar este convite?')) return; try{ localStorage.removeItem(CVKEY); }catch(e){} var m=$('gd-modal'); if(m) m.classList.remove('on'); };
+  bg.querySelector('#gd-cv-ir').onclick=function(){
+    var bt=this;
+    ocupado(bt, 'Abrindo o Google…', aceitarConvite(cv)).then(function(r){
+      var m=$('gd-modal'); if(m) m.classList.remove('on');
+      msg('✓ Ensaio aberto'+(r.coletas?'. Seus dados vão para o Drive quando você tocar em 📤 Enviar':''), null, 7000);
+      mostrar();
+    }).catch(function(e){ st.innerHTML='<b style="color:#f85149">Não deu certo:</b> '+esc(e && e.message || e); });
+  };
+}
+lerConviteURL();
+
 /* ───────────── início ───────────── */
 window.gdAbrir=abrirPainel;
 window.gdReceber=receberDoDrive;
 window.gdAbrirPacote=abrirPacoteDoDrive;
 window.gdAtualizarPacote=function(){ var c=colabAtual(); if(c && c.pacoteFile){ atualizarPacote(); return true; } return false; };
 window._gd={estado:function(){ return ST; }, setTok:function(t, s){ tok=t; tokExp=Date.now()+(s||3600)*1000; }, salvar:salvarProjeto, tentar:tentar, planilhas:function(f){ return atualizarPlanilhas(lig(), f); },
+  linkConvite:linkConvite, aceitarConvite:aceitarConvite, mostrarConvite:mostrarConvite,
   criarEnsaio:criarEnsaio, abrirEnsaio:abrirEnsaioDoDrive, listar:listarEnsaios, receber:receberDoDrive, fotos:enviarFotos, compartilhar:compartilharEquipe, baixar:baixarDoDrive};
 
 window.addEventListener('load', function(){
   setTimeout(function(){
     try{
       injectCSS(); injectUI(); mostrar();
+      if(conviteAtual()) setTimeout(mostrarConvite, 900);   // (v62) chegou por um link de convite
       var orig=window.autoSaveLastProject;
       if(typeof orig==='function' && !orig._gd){
         var w=function(){ var r=orig.apply(this, arguments); try{ agendar(); }catch(e){} return r; };
