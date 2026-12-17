@@ -11502,12 +11502,13 @@ function projetoAtual(){
 }
 function gerarPacote(){
   if(!isCoord()) return;
-  escolherExpsPacote().then(function(ids){
-    if(!ids) return;
+  escolherExpsPacote().then(function(esc){
+    if(!esc) return;
+    var ids=esc.ids;
     var pkg=pacoteDe(ids, '', '');
     var nome='equipe_'+slug(EQ.nome)+(ids.length<(window.exps||[]).length?'_'+ids.length+'exp':'')+'_v'+EQ.versao+'.json';
     var blob=new Blob([JSON.stringify(pkg)], {type:'application/json'});
-    compartilhar(nome, blob, 'Pacote da equipe — '+EQ.nome).then(function(st){
+    (esc.via==='arquivo' ? compartilharArquivo(nome, blob, 'Pacote da equipe — '+EQ.nome) : compartilhar(nome, blob, 'Pacote da equipe — '+EQ.nome)).then(function(st){
       if(st==='cancelado'){ msg('Envio cancelado','ty'); return; }
       msg(st==='drive' ? '☁️ Pacote salvo na pasta do Drive (v'+EQ.versao+')' : st==='baixado' ? '✓ Pacote salvo: '+nome+' — envie este arquivo à pessoa' : '✓ Pacote enviado ('+nome+')', null, 6000);
     });
@@ -11517,21 +11518,29 @@ function gerarPacote(){
 function escolherExpsPacote(){
   return new Promise(function(res){
     var EX=window.exps||[], atv=(window.activeExp!=null?window.activeExp:(EX[0]&&EX[0].id));
-    if(EX.length<=1){ res(EX.map(function(e){ return e.id; })); return; }
+    var temDrive=false; try{ temDrive=!!(typeof window.gdDestinoArquivo==='function' && window.gdDestinoArquivo('equipe_x.json')==='pacote'); }catch(e){}
+    if(EX.length<=1 && !temDrive){ res({ids:EX.map(function(e){ return e.id; }), via:'arquivo'}); return; }
     var d=document.createElement('div');
     d.style.cssText='position:fixed;inset:0;z-index:7000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
     d.innerHTML='<div style="background:var(--surf,#0d1117);border:1px solid var(--bord,#30363d);border-radius:10px;padding:14px;width:min(380px,100%);color:var(--txt,#e6edf3)">'+
       '<b style="font-size:14px">Quais experimentos vão no pacote?</b>'+
       '<div style="font-size:11px;color:var(--mut,#8b949e);margin:4px 0 8px">A pessoa recebe só os marcados.</div>'+
       '<div style="max-height:45vh;overflow:auto">'+EX.map(function(e){ return '<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:5px 0"><input type="checkbox" value="'+e.id+'"'+(e.id===atv?' checked':'')+'> '+esc(e.name)+'</label>'; }).join('')+'</div>'+
-      '<div style="display:flex;gap:6px;margin-top:10px"><button class="agx-btn" id="eq-px-no" style="flex:1">Cancelar</button><button class="agx-btn pri" id="eq-px-ok" style="flex:2">📦 Gerar pacote</button></div></div>';
+      (temDrive ?
+        '<div style="font-size:11px;color:var(--mut,#8b949e);margin-top:10px">Como mandar?</div>'+
+        '<div style="display:flex;gap:6px;margin-top:4px"><button class="agx-btn pri" id="eq-px-ok" style="flex:1">📲 Arquivo (WhatsApp)</button><button class="agx-btn" id="eq-px-dr" style="flex:1">☁️ Pasta do Drive</button></div>'+
+        '<div style="font-size:10px;color:var(--mut,#8b949e);margin-top:4px">Pelo WhatsApp a pessoa não precisa de conta Google: ela abre o arquivo e devolve as coletas em arquivo.</div>'+
+        '<button class="agx-btn" id="eq-px-no" style="width:100%;margin-top:8px">Cancelar</button></div>' :
+        '<div style="display:flex;gap:6px;margin-top:10px"><button class="agx-btn" id="eq-px-no" style="flex:1">Cancelar</button><button class="agx-btn pri" id="eq-px-ok" style="flex:2">📦 Gerar pacote</button></div></div>');
     document.body.appendChild(d);
     d.querySelector('#eq-px-no').onclick=function(){ d.remove(); res(null); };
-    d.querySelector('#eq-px-ok').onclick=function(){
+    function ir(via){
       var ids=[].map.call(d.querySelectorAll('input:checked'), function(i){ return Number(i.value); });
       if(!ids.length){ msg('Marque pelo menos um experimento','ty'); return; }
-      d.remove(); res(ids);
-    };
+      d.remove(); res({ids:ids, via:via});
+    }
+    d.querySelector('#eq-px-ok').onclick=function(){ ir('arquivo'); };
+    var dr=d.querySelector('#eq-px-dr'); if(dr) dr.onclick=function(){ ir('drive'); };
   });
 }
 
