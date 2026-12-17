@@ -11022,7 +11022,7 @@ function disp(){
   return d;
 }
 function autorAtual(){ return meuNome() || (EQ&&EQ.coord&&EQ.coord.nome) || 'sem nome'; }
-function salvar(){ try{ window.autoSaveLastProject(); }catch(e){ console.warn('eq salvar', e); } }
+function salvar(){ try{ window.autoSaveLastProject(); }catch(e){ console.warn('eq salvar', e); } try{ if(isColab() && pendentes() && typeof agendarAuto==='function') agendarAuto(20000); }catch(e){} }
 function varDe(k){
   if(k==='_obs') return {id:'_obs', name:'Observações', unit:'', tipo:'txt'};
   return (window.vars||[]).find(function(v){ return String(v.id)===String(k); })||null;
@@ -11303,8 +11303,10 @@ function updUI(){
   var t=$('eq-banner-txt');
   if(t && isColab()){
     var n2=pendentes();
-    t.textContent='🔒 Colaborador · '+(EQ.nome||'ensaio')+' · '+(meuNome()||'defina seu nome')+(n2?' · '+n2+' lançamento(s) a enviar':' · tudo enviado');
-    var bb=$('eq-banner-btn'); if(bb) bb.textContent=n2?'📤 Enviar ('+n2+')':'📤 Enviar';
+    var dc=driveColab(), on=navigator.onLine, tv=tokVivo();
+    var est=!n2 ? ' · tudo enviado' : (!dc ? ' · '+n2+' lançamento(s) a enviar' : (!on ? ' · '+n2+' guardado(s) no celular: vão sozinhos com internet' : (tv ? (_envAuto ? ' · enviando '+n2+'…' : ' · '+n2+' a enviar: vai sozinho') : ' · '+n2+' a enviar: falta entrar no Google')));
+    t.textContent='🔒 Colaborador · '+(EQ.nome||'ensaio')+' · '+(meuNome()||'defina seu nome')+est;
+    var bb=$('eq-banner-btn'); if(bb) bb.textContent=!n2?'📤 Enviar':((dc && on && !tv)?'🔑 Entrar e enviar ('+n2+')':'📤 Enviar ('+n2+')');
   }
 }
 
@@ -11509,11 +11511,19 @@ function gerarPacote(){
     var nome='equipe_'+slug(EQ.nome)+(ids.length<(window.exps||[]).length?'_'+ids.length+'exp':'')+'_v'+EQ.versao+'.json';
     var blob=new Blob([JSON.stringify(pkg)], {type:'application/json'});
     var nomesExp=pkg.proj.exps.map(function(e){ return e.name; }).join(', ');
-    var porLink = esc.via==='link' ? linkDe('pacote', pkg).then(function(lk){
-        if(lk.length>LINK_MAX){ msg('O pacote ficou grande demais para caber num link: vai como arquivo','ty',6000); return null; }
-        return compartilharLink('AgroLayout — '+nomesExp,
-          'Toque no link para abrir no AgroLayout '+(pkg.proj.exps.length>1?'os experimentos ':'o experimento ')+nomesExp+' e lançar os dados. '+
-          'Depois de aberto, funciona sem internet. Para devolver, toque em 📤 Enviar.', lk);
+    var textoLk='Toque no link para abrir no AgroLayout '+(pkg.proj.exps.length>1?'os experimentos ':'o experimento ')+nomesExp+' e lançar os dados. '+
+          'Abra com internet na primeira vez; depois funciona sem sinal. Para devolver, toque em 📤 Enviar.';
+    var porLink = esc.via==='link' ? linkDe('pacote', enxuto(pkg)).then(function(lk){
+        if(lk.length<=LINK_MAX) return compartilharLink('AgroLayout — '+nomesExp, textoLk, lk);
+        /* grande demais para ir dentro do link: guarda no Drive e manda um link curto */
+        if(window._gd && window._gd.ligado && window._gd.ligado()){
+          msg('Pacote grande: guardando no Drive para mandar um link curto…', null, 4000);
+          return window._gd.linkPublico(enxuto(pkg), 'link_'+nome).then(function(id){
+            return compartilharLink('AgroLayout — '+nomesExp, textoLk, SITE_LINK+'#pk='+id);
+          }).catch(function(e){ msg('Não deu para fazer o link curto ('+e.message+'). Vai como arquivo.','ty',7000); return null; });
+        }
+        msg('O pacote é grande demais para um link e este mapa não está ligado ao Drive (☁️). Vai como arquivo.','ty',7000);
+        return null;
       }).catch(function(){ return null; }) : Promise.resolve(null);
     porLink.then(function(stLink){
       if(stLink){ if(stLink!=='cancelado') msg('✓ Link do pacote pronto (v'+EQ.versao+')', null, 4000); return; }
@@ -11628,14 +11638,43 @@ function carregarAqui(proj){
 }
 
 /* ───────────── colaborador: enviar contribuição ───────────── */
-function enviarContribuicao(tudo){
-  if(!isColab()){ msg('Abra o pacote do pesquisador primeiro','ty'); return; }
-  if(!meuNome()){ abrirEquipe(); msg('Digite e salve seu nome antes de enviar','ty'); return; }
+/* (v62) envio automático: com a pasta do Drive liberada, as coletas sobem sozinhas quando há internet */
+function driveColab(){ try{ return typeof window.gdColabDrive==='function' && !!window.gdColabDrive(); }catch(e){ return false; } }
+function tokVivo(){ try{ return typeof window.gdTokOk==='function' && !!window.gdTokOk(); }catch(e){ return false; } }
+var _envAuto=false, _envT=null;
+function autoEnviar(){
+  if(_envAuto || !isColab() || !meuNome() || !pendentes() || !navigator.onLine || !driveColab() || !tokVivo()){ updUI(); return Promise.resolve(); }
+  _envAuto=true;
+  return enviarContribuicao(false, true).then(function(){ _envAuto=false; updUI(); }, function(){ _envAuto=false; updUI(); });
+}
+function agendarAuto(ms){ clearTimeout(_envT); _envT=setTimeout(autoEnviar, ms==null?15000:ms); }
+window.addEventListener('online', function(){
+  agendarAuto(3000);
+  setTimeout(function(){
+    if(isColab() && pendentes() && driveColab() && !tokVivo())
+      msg('📶 Internet de volta: toque em "🔑 Entrar e enviar" no topo para mandar '+pendentes()+' lançamento(s) ao Drive','ty',9000);
+  }, 4000);
+});
+window.addEventListener('offline', function(){ updUI(); });
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') agendarAuto(4000); });
+setInterval(function(){ if(isColab() && pendentes()) autoEnviar(); else updUI(); }, 120000);
+setTimeout(function(){ agendarAuto(6000); try{ if(isColab() && driveColab() && window.gdPrepLogin) window.gdPrepLogin(); }catch(e){} }, 1500);
+
+function enviarContribuicao(tudo, auto){
+  if(!isColab()){ if(!auto) msg('Abra o pacote do pesquisador primeiro','ty'); return Promise.resolve(); }
+  if(!meuNome()){ if(!auto){ abrirEquipe(); msg('Digite e salve seu nome antes de enviar','ty'); } return Promise.resolve(); }
   var lista=EQ.lanc.filter(function(e){ return tudo || !e.env; });
-  if(!lista.length){ msg('Nada novo para enviar','ty'); return; }
+  if(!lista.length){ if(!auto) msg('Nada novo para enviar','ty'); return Promise.resolve(); }
+  if(!auto && driveColab()){
+    if(!navigator.onLine){ msg('📴 Sem internet: '+lista.length+' lançamento(s) ficam guardados no celular e vão sozinhos para o Drive quando pegar internet','ty',7000); return Promise.resolve(); }
+    if(!tokVivo() && window.gdEntrar){
+      // o login do Google precisa nascer do toque: abre já, antes de qualquer espera
+      return window.gdEntrar().then(function(){ return enviarContribuicao(tudo, false); }, function(e){ msg('Nada foi enviado: '+e.message,'ty',6000); });
+    }
+  }
   var envId=uid('s');
   var idsFoto=lista.filter(function(e){ return e.tipo==='foto' && e.acao==='add'; }).map(function(e){ return e.fotoId; });
-  Promise.all(idsFoto.map(function(id){
+  return Promise.all(idsFoto.map(function(id){
     return Promise.all([FOTOS.meta(id), FOTOS.img(id)]).then(function(r){ return r[0] ? {meta:r[0], data:r[1]} : null; }).catch(function(){ return null; });
   })).then(function(fotos){
     var fs={}; fotos.forEach(function(f){ if(f) fs[f.meta.id]=f; });
@@ -11644,6 +11683,16 @@ function enviarContribuicao(tudo){
     var nome='contrib_'+slug(EQ.nome)+'_'+slug(meuNome())+'_'+carimbo()+'.json';
     var blob=new Blob([JSON.stringify(out)], {type:'application/json'});
     var vaiDrive=false; try{ vaiDrive=!!(typeof window.gdDestinoArquivo==='function' && window.gdDestinoArquivo(nome)); }catch(e){}
+    if(auto){
+      if(!vaiDrive) return;
+      return window.gdSalvarArquivo(nome, blob, 'colab').then(function(){
+        lista.forEach(function(e){ if(!e.env) e.env=envId; });
+        EQ.envios.push({id:envId, ts:agora(), n:lista.length, arquivo:nome, como:'drive-auto'});
+        salvar(); updUI();
+        if($('eq-modal') && $('eq-modal').classList.contains('on')) abrirEquipe();
+        msg('☁️ '+lista.length+' lançamento(s) enviado(s) sozinho(s) para o Drive','ok',4000);
+      }).catch(function(e){ console.warn('envio automático', e); });
+    }
     var porLink=(!vaiDrive && !Object.keys(fs).length) ? linkDe('coleta', out).then(function(lk){
         if(lk.length>LINK_MAX) return null;
         return compartilharLink('Coletas de '+meuNome(), 'Coletas de '+meuNome()+' ('+lista.length+' lançamento(s)) — '+EQ.nome+'. Toque no link para receber no AgroLayout.', lk);
@@ -12173,9 +12222,9 @@ function carregarThumbsParcela(ctx){
 
 /* (v62) pacote e coletas dentro de um link: a pessoa toca no WhatsApp e já abre no AgroLayout.
    O conteúdo vai comprimido depois do "#" do endereço, então não passa pelo servidor do site. */
-var LINK_MAX=60000;
+var LINK_MAX=3000;   // links maiores chegaram cortados no WhatsApp (3.866 caracteres num teste real)
 var SITE_LINK=/github\.io$/.test(location.hostname) ? location.origin+location.pathname.replace(/index\.html$/,'') : 'https://rodrigodanielrs-prog.github.io/Agrolyaut-/';
-var _linkPend=(/^#(pacote|coleta)=/.test(location.hash||'')) ? location.hash : null;
+var _linkPend=(/^#(pacote|coleta|pk)=/.test(location.hash||'')) ? location.hash : null;
 if(_linkPend){ try{ localStorage.setItem('agrolayout-tut-done','1'); }catch(e){} }   // quem chega por link vai lançar dados
 function b64u(u){ var s='', i; for(i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null, u.subarray(i,i+0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function deb64u(t){ t=t.replace(/-/g,'+').replace(/_/g,'/'); while(t.length%4) t+='='; var s=atob(t), u=new Uint8Array(s.length); for(var i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
@@ -12184,7 +12233,16 @@ function comprimir(txt){
   return new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer().then(function(b){ return new Uint8Array(b); });
 }
 function descomprimir(u){ return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
-function linkDe(tipo, obj){ return comprimir(JSON.stringify(obj)).then(function(u){ return SITE_LINK+'#'+tipo+'='+b64u(u); }); }
+function enxuto(pkg){
+  var o=JSON.parse(JSON.stringify(pkg));
+  delete o.drive;
+  ((o.proj&&o.proj.exps)||[]).forEach(function(e){
+    delete e.sorteioManual;   // cópia do sorteio
+    if(e.guia && e.guia.av) Object.keys(e.guia.av).forEach(function(k){ delete e.guia.av[k].metodo; });   // o método já vai na variável
+  });
+  return o;
+}
+function linkDe(tipo, obj){ return comprimir(JSON.stringify(obj)).then(function(u){ var d=b64u(u); return SITE_LINK+'#'+tipo+'='+d.length+'.'+d; }); }
 /* manda o texto com o link pelo compartilhar do celular (WhatsApp); sem ele, abre o WhatsApp Web */
 function compartilharLink(titulo, texto, link){
   var txt=texto+'\n\n'+link;
@@ -12198,10 +12256,31 @@ function copiarLink(txt){
 /* ao abrir o AgroLayout por um desses links */
 function lerDoLink(){
   if(!_linkPend) return;
-  var m=_linkPend.match(/^#(pacote|coleta)=(.+)$/); _linkPend=null;
+  var m=_linkPend.match(/^#(pacote|coleta|pk)=(.+)$/); _linkPend=null;
   try{ history.replaceState(null, '', location.pathname+location.search); }catch(e){}
   if(!m) return;
-  descomprimir(deb64u(m[2])).then(function(t){ return JSON.parse(t); }).then(function(o){
+  if(m[1]==='pk'){   // link curto: o pacote está no Drive
+    var id=m[2].replace(/[^A-Za-z0-9\-_]/g,'');
+    if(!(window._gd && window._gd.baixarPublico)){ linkFalhou('este AgroLayout não tem o módulo do Drive'); return; }
+    if(!navigator.onLine){ linkFalhou('sem internet: abra este link uma vez com sinal, depois funciona no campo'); return; }
+    msg('Baixando o pacote…', null, 3000);
+    window._gd.baixarPublico(id).then(function(t){ return JSON.parse(t); }).then(function(o){
+      var c=document.getElementById('agx-inicio'); if(c) c.remove();
+      try{ if(typeof tutClose==='function') tutClose(); }catch(e){}
+      if(!o || o.formato!=='agrolayout-pacote-equipe') throw new Error('o arquivo não é um pacote do AgroLayout');
+      abrirPacote(o);
+    }).catch(function(e){ linkFalhou('não consegui baixar o pacote do Drive ('+(e && e.message || e)+')'); });
+    return;
+  }
+  var bruto=m[2];
+  try{ bruto=decodeURIComponent(bruto); }catch(e){}
+  var mm=bruto.match(/^(\d+)\.([\s\S]*)$/), esperado=mm?+mm[1]:0;
+  var dados=(mm?mm[2]:bruto).replace(/[^A-Za-z0-9\-_]/g,'');   // tira espaços e quebras que o caminho possa ter posto
+  if(esperado && dados.length!==esperado){
+    linkFalhou('o link chegou cortado: vieram '+dados.length+' de '+esperado+' caracteres');
+    return;
+  }
+  descomprimir(deb64u(dados)).then(function(t){ return JSON.parse(t); }).then(function(o){
     var c=document.getElementById('agx-inicio'); if(c) c.remove();
     try{ if(typeof tutClose==='function') tutClose(); }catch(e){}
     if(m[1]==='pacote'){
@@ -12210,7 +12289,19 @@ function lerDoLink(){
     } else {
       receberObjs([{obj:o, nome:'link de '+(o.autor||'colaborador')}]);
     }
-  }).catch(function(e){ msg('Este link não abriu ('+(e && e.message || e)+'). Peça para mandar de novo.', 'tr', 9000); });
+  }).catch(function(e){ linkFalhou('o conteúdo do link chegou alterado ('+dados.length+' caracteres'+(esperado?' de '+esperado:'')+'; '+(e && e.message || e)+')'); });
+}
+function linkFalhou(motivo){
+  var c=document.getElementById('agx-inicio'); if(c) c.remove();
+  var d=document.createElement('div');
+  d.style.cssText='position:fixed;inset:0;z-index:7000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML='<div style="background:var(--surf,#0d1117);border:1px solid var(--bord,#30363d);border-radius:10px;padding:14px;width:min(380px,100%);color:var(--txt,#e6edf3);font-size:13px;line-height:1.5">'+
+    '<b>Este link não abriu</b><div style="margin:6px 0;color:var(--mut,#8b949e);font-size:12px">Motivo: '+esc(motivo)+'.</div>'+
+    'Peça para quem mandou gerar de novo, de preferência como <b>📎 Arquivo</b> (👥 Equipe → 📦 Enviar pacote). Ao receber o arquivo, toque abaixo em <b>Abrir arquivo do pacote</b>.'+
+    '<div style="display:flex;gap:6px;margin-top:12px"><button class="agx-btn" id="lk-f-x" style="flex:1">Fechar</button><button class="agx-btn pri" id="lk-f-arq" style="flex:2">📂 Abrir arquivo do pacote</button></div></div>';
+  document.body.appendChild(d);
+  d.querySelector('#lk-f-x').onclick=function(){ d.remove(); };
+  d.querySelector('#lk-f-arq').onclick=function(){ d.remove(); escolherPacote(); };
 }
 
 /* (v62) pacote com só os experimentos escolhidos para uma pessoa (o resto do mapa não vai junto) */
@@ -12293,7 +12384,7 @@ window.addEventListener('load', function(){
 });
 /* (v62) link tocado com o AgroLayout já aberto: o navegador só troca o "#" e não recarrega a página */
 window.addEventListener('hashchange', function(){
-  if(/^#(pacote|coleta)=/.test(location.hash||'')){ _linkPend=location.hash; lerDoLink(); }
+  if(/^#(pacote|coleta|pk)=/.test(location.hash||'')){ _linkPend=location.hash; lerDoLink(); }
 });
 })();
 </script>
@@ -12481,8 +12572,8 @@ function enviarPorCima(nome, blob, pai){
   return filhos(pai, "name='"+aspas(nome)+"'").then(function(a){ return enviar(nome, blob, pai, a.length ? a[0].id : null); });
 }
 function baixarTxt(id){ return api('GET', API+'/files/'+id+'?alt=media', null, null, true).then(function(r){ return r.text(); }); }
-function darAcesso(id, email, papelDrive, avisar){
-  return api('POST', API+'/files/'+id+'/permissions?sendNotificationEmail='+(avisar?'true':'false')+'&fields=id',
+function darAcesso(id, email, papelDrive, avisar, mensagem){
+  return api('POST', API+'/files/'+id+'/permissions?sendNotificationEmail='+(avisar?'true':'false')+(avisar&&mensagem?'&emailMessage='+qs(mensagem):'')+'&fields=id',
     JSON.stringify({type:'user', role:papelDrive, emailAddress:email}), 'application/json');
 }
 function acessos(id){ return api('GET', API+'/files/'+id+'/permissions?fields='+qs('permissions(id,emailAddress,role,displayName,type)')).then(function(r){ return (r && r.permissions) || []; }); }
@@ -12684,6 +12775,10 @@ function escolher(o){
 
 /* ───────────── equipe ───────────── */
 /* destino no Drive de um arquivo que a equipe ia compartilhar (null = segue o caminho antigo) */
+window.gdColabDrive=function(){ var c=colabAtual(); return !!(c && c.coletas && c.coletasOk); };
+window.gdTokOk=function(){ return tokOk(); };
+window.gdEntrar=function(){ return token(true); };
+window.gdPrepLogin=function(){ try{ if(ambiente()==='web') gis().then(function(){ prepCli(); }).catch(function(){}); }catch(e){} };
 window.gdDestinoArquivo=function(nome){
   if(!tokOk()) return null;
   var p=papel();
@@ -12945,12 +13040,13 @@ function abrirPainel(soAtualizar){
        '<div id="gd-cv-exps" style="max-height:150px;overflow:auto;border:1px solid var(--bord,#30363d);border-radius:5px;padding:4px 6px;margin-top:2px">'+
          (EX.length?EX.map(function(e){ return '<label class="agx-chk" style="margin:2px 0"><input type="checkbox" value="'+e.id+'"'+(e.id===atv?' checked':'')+'> '+esc(e.name)+'</label>'; }).join(''):'<div class="agx-note">Nenhum experimento no mapa.</div>')+
        '</div>'+
-       '<div class="gd-row"><button class="agx-btn pri" id="gd-cv-env"'+(tokOk()&&EX.length?'':' disabled')+'>📲 Dar acesso e enviar convite</button></div>';
+       '<div class="gd-row"><button class="agx-btn pri" id="gd-cv-env"'+(tokOk()&&EX.length?'':' disabled')+'>📧 Dar acesso e enviar convite por e-mail</button></div>'+
+       '<div class="agx-note">O Google manda à pessoa um e-mail com o link do AgroLayout. Só a conta desse e-mail consegue abrir: se o link for repassado, não abre para outra pessoa.</div>';
     if(emails.length){
       h+='<div class="gd-st" style="margin-top:8px">Já convidados:</div><table class="agx-tbl"><tr><th>Pessoa</th><th>Experimentos</th><th></th></tr>'+
         emails.map(function(em, i){
           var nm=(CV[em].exps||[]).map(function(id){ var e=EX.filter(function(x){ return x.id===id; })[0]; return e?esc(e.name):'<i>removido</i>'; }).join(', ');
-          return '<tr><td>'+esc(em)+'</td><td>'+nm+'</td><td><button class="agx-btn" data-cvi="'+i+'" title="Mandar o convite de novo">📲</button></td></tr>';
+          return '<tr><td>'+esc(em)+'</td><td>'+nm+'</td><td><button class="agx-btn" data-cvi="'+i+'" title="Mandar o mesmo convite pelo WhatsApp">📲</button></td></tr>';
         }).join('')+'</table>'+
         '<div class="gd-row"><button class="agx-btn" id="gd-cv-atu"'+(tokOk()?'':' disabled')+'>🔄 Atualizar os pacotes de todos</button><button class="agx-btn" id="gd-quem"'+(tokOk()?'':' disabled')+'>Quem tem acesso</button></div>'+
         '<div class="agx-note">Mudou o croqui, as variáveis ou o manejo? Toque em 🔄 e avise a pessoa para tocar em "📥 Atualizar pacote". Para incluir outro experimento para alguém, convide de novo com o mesmo e-mail marcando todos os experimentos dela.</div><div id="gd-acessos"></div>';
@@ -13000,8 +13096,7 @@ function abrirPainel(soAtualizar){
     var em=(bg.querySelector('#gd-cv-email').value||'').trim();
     var ids=[].map.call(bg.querySelectorAll('#gd-cv-exps input:checked'), function(i){ return Number(i.value); });
     ocupado(bt, 'Preparando o convite…', convidarPessoa(em, ids)).then(function(r){
-      msg('✓ '+r.email+' tem acesso a: '+r.exps.join(', '), null, 6000);
-      enviarConvitePessoa(lig(), r.email);
+      msg('📧 Convite enviado por e-mail para '+r.email+' ('+r.exps.join(', ')+'). Se quiser, mande também pelo WhatsApp no 📲 da lista.', null, 8000);
       abrirPainel(true);
     }).catch(falha);
   });
@@ -13158,11 +13253,16 @@ function convidarPessoa(email, expIds){
       return enviarPorCima(nomePacotePessoa(email), new Blob([JSON.stringify(pkg)], {type:'application/json'}), ids[0]).then(function(f){ return [f, pp]; });
     }).then(function(r){
       var f=r[0], pp=r[1];
-      return darAcesso(f.id, email, 'reader', true)
+      rec.convites=rec.convites||{};
+      rec.convites[email]={file:f.id, coletas:pp, exps:pkg.expIds, ts:new Date().toISOString()};
+      var L=linkPessoa(rec, email);
+      var texto='Convite para lançar dados no AgroLayout: '+(L.nomes.length>1?'experimentos ':'experimento ')+L.nomes.join(', ')+'.\n\n'+
+        'Abra este link no Chrome do celular (não use o botão "Abrir" do Google abaixo):\n'+L.link+'\n\n'+
+        'Depois toque em "Entrar com Google" com este e-mail ('+email+'), marque os itens e toque em Selecionar. '+
+        'O ensaio fica no celular e funciona sem internet no campo.';
+      return darAcesso(f.id, email, 'reader', true, texto)
         .then(function(){ return darAcesso(pp, email, 'writer', false); })
         .then(function(){
-          rec.convites=rec.convites||{};
-          rec.convites[email]={file:f.id, coletas:pp, exps:pkg.expIds, ts:new Date().toISOString()};
           gravar();
           return {email:email, file:f.id, exps:pkg.proj.exps.map(function(e){ return e.name; })};
         });
@@ -13201,12 +13301,35 @@ function enviarConvitePessoa(rec, email){
   window.open('https://wa.me/?text='+qs(txt), '_blank');
 }
 
+/* ───────────── (v62) link curto: pacote guardado no Drive, aberto por quem tem o link ─────────────
+   Para pacotes grandes demais para irem dentro do link. A pessoa não precisa de conta Google:
+   o app baixa o arquivo público com a chave do site. */
+function linkPublico(pkg, nome){
+  var rec=lig(); if(!rec) return Promise.reject(new Error('este mapa não está ligado ao Drive'));
+  return token(true).then(function(){ return sub(rec, 'projeto'); }).then(function(pid){
+    return enviar(nome, new Blob([JSON.stringify(pkg)], {type:'application/json'}), pid, null);
+  }).then(function(f){
+    return api('POST', API+'/files/'+f.id+'/permissions?fields=id', JSON.stringify({type:'anyone', role:'reader'}), 'application/json')
+      .then(function(){ return f.id; });
+  });
+}
+function baixarPublico(id){
+  return fetch(API+'/files/'+encodeURIComponent(id)+'?alt=media&key='+API_KEY).then(function(r){
+    if(r.ok) return r.text();
+    return r.text().then(function(x){
+      var m=''; try{ m=JSON.parse(x).error.message; }catch(e){ m=x.slice(0,120); }
+      throw new Error('Drive '+r.status+(m?': '+m:''));
+    });
+  });
+}
+
 /* ───────────── início ───────────── */
 window.gdAbrir=abrirPainel;
 window.gdReceber=receberDoDrive;
 window.gdAbrirPacote=abrirPacoteDoDrive;
 window.gdAtualizarPacote=function(){ var c=colabAtual(); if(c && c.pacoteFile){ atualizarPacote(); return true; } return false; };
 window._gd={estado:function(){ return ST; }, setTok:function(t, s){ tok=t; tokExp=Date.now()+(s||3600)*1000; }, salvar:salvarProjeto, tentar:tentar, planilhas:function(f){ return atualizarPlanilhas(lig(), f); },
+  linkPublico:linkPublico, baixarPublico:baixarPublico, ligado:function(){ return !!lig(); },
   linkConvite:linkConvite, aceitarConvite:aceitarConvite, mostrarConvite:mostrarConvite, convidarPessoa:convidarPessoa, linkPessoa:linkPessoa, atualizarPacotes:atualizarPacotesPessoas,
   criarEnsaio:criarEnsaio, abrirEnsaio:abrirEnsaioDoDrive, listar:listarEnsaios, receber:receberDoDrive, fotos:enviarFotos, compartilhar:compartilharEquipe, baixar:baixarDoDrive};
 
