@@ -4228,7 +4228,7 @@ function guiaAplicarAvaliacoes(e,d){
     if(tipo!=='sub'&&tipo!=='cob') sub=1;
     var nome=String(a.nome||a.cod||('Avaliação '+(i+1))).trim(), un=String(a.un||'').trim(), cod=String(a.cod||'').trim();
     var v=vars.find(function(x){ return x.guia && prev.indexOf(x.id)>=0 && ids.indexOf(x.id)<0 && x.name===nome && (x.unit||'')===un && x.tipo===tipo && (parseInt(x.sub,10)||1)===sub; });
-    if(!v){ v={id:nextVarId++, name:nome, unit:un, tipo:tipo, sub:sub, guia:true}; if(tipo==='cob'){ v.cob={rg:.95,bg:.95,eg:20}; if(!v.unit) v.unit='%'; } vars.push(v); novas++; }
+    if(!v){ v={id:nextVarId++, name:nome, unit:un, tipo:tipo, sub:sub, guia:true}; if(tipo==='cob'){ v.cob={rg:.95,bg:.95,eg:20,ruido:false}; if(!v.unit) v.unit='%'; } vars.push(v); novas++; }
     if(cod) v.cod=cod;
     if(a.metodo) v.metodo=String(a.metodo);
     if(ids.indexOf(v.id)<0) ids.push(v.id);
@@ -5946,14 +5946,14 @@ function renderVars(){
         (v.tipo==='cob'?'<input class="var-sub" type="number" value="'+(v.sub||1)+'" min="1" max="10" onchange="updVar('+v.id+',\'sub\',Math.max(1,parseInt(this.value)||1))" title="Nº de fotos por parcela (a média vira o valor da parcela)">':'')+
       '</div>'+
       '<button class="del-btn" onclick="delVar('+v.id+')" title="'+(exp?'Tirar deste experimento':'Excluir do projeto')+'">✕</button>'+
-      (v.tipo==='cob'&&window.cobParTxt?'<div style="flex-basis:100%;font-size:9px;margin-top:2px"><a href="#" onclick="cobAjustes('+v.id+');return false" style="color:var(--grn)">⚙ Limiares: '+xe(cobParTxt(v))+'</a>'+((v.sub||1)>1?' <span style="color:var(--mut)">· '+v.sub+' fotos por parcela</span>':'')+'</div>':'')+
+      (v.tipo==='cob'&&window.cobParTxt?'<div style="flex-basis:100%;font-size:9px;margin-top:2px"><a href="#" onclick="cobAjustes('+v.id+');return false" style="color:var(--grn)">⚙ Ajuste: '+xe(cobParTxt(v))+'</a>'+((v.sub||1)>1?' <span style="color:var(--mut)">· '+v.sub+' fotos por parcela</span>':'')+'</div>':'')+
       (rod?'<div style="flex-basis:100%;font-size:9px;color:var(--mut);margin-top:2px">'+rod+'</div>':'')+
       '</div>';
   }).join('');
 }
 
 function updVar(id,key,val){var v=vars.find(function(x){return x.id===id;});if(v){v[key]=val;
-  if(key==='tipo'&&val==='cob'){ if(!v.cob) v.cob={rg:.95,bg:.95,eg:20}; if(!v.unit) v.unit='%'; if(!(v.sub>=1)) v.sub=1; }   // (v62)
+  if(key==='tipo'&&val==='cob'){ if(!v.cob) v.cob={rg:.95,bg:.95,eg:20,ruido:false}; if(!v.unit) v.unit='%'; if(!(v.sub>=1)) v.sub=1; }   // (v62)
   renderVars();autoSaveProject();}}
 /* (v60) com um experimento escolhido, o ✕ tira a variável só dele; em "Todas", exclui do projeto */
 function delVar(id){
@@ -6001,7 +6001,7 @@ function addVar(){
     unit:document.getElementById('v-unit').value.trim(),
     sub:(document.getElementById('v-tipo').value==='data'?1:(parseInt(document.getElementById('v-sub').value)||1)),
     tipo:document.getElementById('v-tipo').value};
-  if(nv.tipo==='cob'){ nv.cob={rg:.95,bg:.95,eg:20}; if(!nv.unit) nv.unit='%'; if(nv.sub>10) nv.sub=10; }   // (v62) cobertura verde por foto
+  if(nv.tipo==='cob'){ nv.cob={rg:.95,bg:.95,eg:20,ruido:false}; if(!nv.unit) nv.unit='%'; if(nv.sub>10) nv.sub=10; }   // (v62) cobertura verde por foto
   if(_so) nv.soExps=[_e.id];
   vars.push(nv);
   document.getElementById('v-name').value='';
@@ -6377,7 +6377,7 @@ function exportXLSX(prefixoAno, parcIni, modo, opc){
         hdr.push(vr.name+(vr.unit?' ('+vr.unit+')':''));
       }
       var rows=[
-        ['COLETA — '+vr.name+(vr.unit?' ('+vr.unit+')':'')+' — '+exp.name+(vr.tipo==='cob'&&window.cobParTxt?' — cobertura verde por foto (Patrignani & Ochsner, 2015): '+cobParTxt(vr):'')],
+        ['COLETA — '+vr.name+(vr.unit?' ('+vr.unit+')':'')+' — '+exp.name+(vr.tipo==='cob'&&window.cobParTxt?' — cobertura verde por foto, método de Patrignani & Ochsner (2015), calculada a 1280 px: '+cobParTxt(vr):'')],
         ['Responsável: _______________   Data: ___/___/______   Safra: ___________'],
         [],hdr
       ];
@@ -9739,29 +9739,95 @@ function capaInicial(){
   try{ var t=document.getElementById('toast'); if(t){ clearTimeout(t._t); t.className='toast'; } }catch(e){}
 }
 function fecharCapa(){ var c=$('agx-inicio'); if(c) c.remove(); }
+/* (v62) tela de abertura: só os mapas recentes; busca, "ver todos" por ano, arquivar e excluir.
+   Mapas arquivados somem da abertura, mas continuam no aparelho (🗂 Mapas → Arquivados). */
+var RECENTES=6;
+function anoMapa(m){ var d=m.atualizado||m.criado||''; return d?String(new Date(d).getFullYear()):'—'; }
 function escolhaInicial(){
   var c=$('agx-inicio'); if(!c) return Promise.resolve();
   return KV.all('mapas').then(function(all){
-    var L=all.filter(function(m){ return (m.nExps||0)+(m.nAreas||0)>0; })
-             .sort(function(a,b){ return (b.atualizado||'').localeCompare(a.atualizado||''); });
-    if(!L.length){ fecharCapa(); return; }
+    var tudo=all.filter(function(m){ return (m.nExps||0)+(m.nAreas||0)>0; })
+               .sort(function(a,b){ return (b.atualizado||'').localeCompare(a.atualizado||''); });
+    if(!tudo.length){ fecharCapa(); return; }
+    var verTodos=false, filtro='';
+    function cartao(m){
+      return '<div class="agx-card'+(m.id===curId?' cur':'')+'" style="cursor:pointer" data-ini="'+m.id+'">'+
+        '<div class="agx-row" style="justify-content:space-between;align-items:center;gap:4px"><div class="agx-nm" style="flex:1">'+esc(m.nome)+
+          (m.id===curId?' <span style="font-size:10px;font-weight:400;opacity:.8">· último aberto</span>':'')+
+          (m.arquivado?' <span style="font-size:10px;font-weight:400;opacity:.8">· arquivado</span>':'')+'</div>'+
+        '<button class="agx-btn pri" data-ini="'+m.id+'">Abrir</button>'+
+        '<button class="agx-btn" data-arq="'+m.id+'" title="'+(m.arquivado?'Voltar para a lista':'Tirar da lista (continua guardado)')+'">'+(m.arquivado?'↩':'🗄')+'</button>'+
+        '<button class="agx-btn dan" data-exc="'+m.id+'" title="Excluir do aparelho">🗑</button></div>'+
+        '<div class="agx-sub">'+(m.nExps||0)+' experimento(s) · '+(m.nAreas||0)+' área(s)'+
+        ((m.culturas&&m.culturas.length)?' · '+esc(m.culturas.join(', ')):'')+
+        '<br>Atualizado em '+(m.atualizado?new Date(m.atualizado).toLocaleString('pt-BR'):'—')+'</div></div>';
+    }
+    function lista(){
+      var ativos=tudo.filter(function(m){ return !m.arquivado; }), arq=tudo.length-ativos.length, h='';
+      if(filtro){
+        var f=filtro.toLowerCase();
+        var L=tudo.filter(function(m){ return (m.nome+' '+(m.culturas||[]).join(' ')+' '+anoMapa(m)).toLowerCase().indexOf(f)>=0; });
+        h+=L.length?L.map(cartao).join(''):'<div class="agx-note">Nenhum mapa com "'+esc(filtro)+'".</div>';
+      } else if(!verTodos){
+        h+=ativos.slice(0,RECENTES).map(cartao).join('');
+        if(!ativos.length) h+='<div class="agx-note">Todos os mapas estão arquivados. Use a busca ou "Ver todos".</div>';
+        if(ativos.length>RECENTES||arq) h+='<button class="agx-btn" id="agx-ini-todos" style="width:100%;margin-top:4px">Ver todos ('+tudo.length+(arq?', '+arq+' arquivado(s)':'')+')</button>';
+      } else {
+        var anos={}; tudo.forEach(function(m){ var y=anoMapa(m); (anos[y]=anos[y]||[]).push(m); });
+        Object.keys(anos).sort().reverse().forEach(function(y){
+          h+='<details'+(y===anoMapa(tudo[0])?' open':'')+' style="margin:4px 0"><summary class="agx-ttl" style="cursor:pointer">'+y+' ('+anos[y].length+')</summary>'+anos[y].map(cartao).join('')+'</details>';
+        });
+        h+='<button class="agx-btn" id="agx-ini-rec" style="width:100%;margin-top:4px">Mostrar só os recentes</button>';
+      }
+      return h;
+    }
+    function render(){
+      var box=$('agx-ini-lista'); if(!box) return;
+      box.innerHTML=lista();
+      box.querySelectorAll('[data-ini]').forEach(function(el){ el.onclick=function(ev){ ev.stopPropagation();
+        var m=tudo.find(function(x){ return x.id===el.dataset.ini; });
+        if(m&&m.arquivado) KV.get('mapas', m.id).then(function(rec){ if(rec){ delete rec.arquivado; return KV.put('mapas', rec); } });   // abriu: volta à lista
+        escolherMapa(el.dataset.ini); }; });
+      box.querySelectorAll('[data-arq]').forEach(function(el){ el.onclick=function(ev){ ev.stopPropagation(); arquivar(el.dataset.arq); }; });
+      box.querySelectorAll('[data-exc]').forEach(function(el){ el.onclick=function(ev){ ev.stopPropagation(); excluir(el.dataset.exc); }; });
+      var t=$('agx-ini-todos'); if(t) t.onclick=function(){ verTodos=true; render(); };
+      var r=$('agx-ini-rec'); if(r) r.onclick=function(){ verTodos=false; render(); };
+    }
+    function arquivar(id){
+      var m=tudo.find(function(x){ return x.id===id; }); if(!m) return;
+      KV.get('mapas', id).then(function(rec){
+        if(!rec) return;
+        rec.arquivado=!rec.arquivado; m.arquivado=rec.arquivado;
+        return KV.put('mapas', rec);
+      }).then(function(){ msg(m.arquivado?'🗄 "'+m.nome+'" arquivado: sai desta lista, mas continua guardado (🗂 Mapas → Arquivados)':'↩ "'+m.nome+'" de volta à lista', null, 5000); render(); });
+    }
+    function excluir(id){
+      var m=tudo.find(function(x){ return x.id===id; }); if(!m) return;
+      if(id===curId){ msg('Este é o mapa aberto por último. Abra outro mapa antes de excluir este (ou arquive com 🗄).','ty',6000); return; }
+      var ok=confirm('Excluir o mapa "'+m.nome+'" deste aparelho?\n\nExperimentos, áreas e dados coletados dele somem daqui e não dá para desfazer. '+
+        'O que já está no Google Drive não é apagado.\n\nSe só quer tirar da lista, cancele e use 🗄 Arquivar.');
+      if(!ok) return;
+      removeGhost(id);
+      KV.del('mapas', id).then(function(){
+        KV.all('ndvi').then(function(a){ a.forEach(function(n){ if(n.key.indexOf(id+'|')===0) KV.del('ndvi', n.key); }); });
+        tudo=tudo.filter(function(x){ return x.id!==id; });
+        msg('Mapa "'+m.nome+'" excluído');
+        if(!tudo.length){ fecharCapa(); return; }
+        render();
+      });
+    }
     var h='<div class="agx-hd"><b>🗂 Qual mapa você quer abrir?</b></div>'+
-          '<div class="agx-note" style="margin-bottom:8px">Mapas salvos, do mais recente para o mais antigo.</div>';
-    L.forEach(function(m){
-      h+='<div class="agx-card'+(m.id===curId?' cur':'')+'" style="cursor:pointer" data-ini="'+m.id+'">'+
-         '<div class="agx-row" style="justify-content:space-between;align-items:center"><div class="agx-nm">'+esc(m.nome)+(m.id===curId?' <span style="font-size:10px;font-weight:400;opacity:.8">· último aberto</span>':'')+'</div>'+
-         '<button class="agx-btn pri" data-ini="'+m.id+'">Abrir</button></div>'+
-         '<div class="agx-sub">'+(m.nExps||0)+' experimento(s) · '+(m.nAreas||0)+' área(s)'+
-         ((m.culturas&&m.culturas.length)?' · '+esc(m.culturas.join(', ')):'')+
-         '<br>Atualizado em '+(m.atualizado?new Date(m.atualizado).toLocaleString('pt-BR'):'—')+'</div></div>';
-    });
-    h+='<div class="agx-row" style="margin-top:8px"><button class="agx-btn" id="agx-ini-novo" style="flex:1">＋ Novo mapa</button>'+
-       '<button class="agx-btn" id="agx-ini-arq" style="flex:1">📂 Abrir arquivo (.json)</button></div>'+
-       '<label class="agx-chk" style="margin-top:8px"><input type="checkbox" id="agx-ini-direto"><span>Abrir sempre o último mapa, sem perguntar</span></label>'+
-       '<div class="agx-note">Para voltar a escolher ao abrir, marque "perguntar qual mapa abrir" em 🗂 Mapas.</div>';
-    var i=h.indexOf('</div>')+6;  // cabeçalho fora; o resto com margem interna
-    c.innerHTML='<div class="agx-box">'+h.slice(0,i)+'<div style="padding:10px 12px">'+h.slice(i)+'</div></div>';
-    c.querySelectorAll('[data-ini]').forEach(function(el){ el.onclick=function(ev){ ev.stopPropagation(); escolherMapa(el.dataset.ini); }; });
+      '<div style="padding:10px 12px">'+
+      (tudo.length>RECENTES?'<input class="agx-inp" id="agx-ini-busca" placeholder="🔎 Buscar por nome, cultura ou ano" style="width:100%;box-sizing:border-box;margin-bottom:8px">':'')+
+      '<div class="agx-note" style="margin-bottom:6px">Os mais recentes primeiro. 🗄 tira da lista sem apagar; 🗑 exclui do aparelho.</div>'+
+      '<div id="agx-ini-lista"></div>'+
+      '<div class="agx-row" style="margin-top:8px"><button class="agx-btn" id="agx-ini-novo" style="flex:1">＋ Novo mapa</button>'+
+      '<button class="agx-btn" id="agx-ini-arq" style="flex:1">📂 Abrir arquivo (.json)</button></div>'+
+      '<label class="agx-chk" style="margin-top:8px"><input type="checkbox" id="agx-ini-direto"><span>Abrir sempre o último mapa, sem perguntar</span></label>'+
+      '<div class="agx-note">Para voltar a escolher ao abrir, marque "perguntar qual mapa abrir" em 🗂 Mapas.</div></div>';
+    c.innerHTML='<div class="agx-box">'+h+'</div>';
+    render();
+    var bu=$('agx-ini-busca'); if(bu) bu.oninput=function(){ filtro=this.value.trim(); render(); };
     $('agx-ini-novo').onclick=function(){ fecharCapa(); abrirMapasModal().then(function(){ var n=$('agx-novo-nome'); if(n){ n.focus(); n.scrollIntoView({block:'center'}); } }); };
     $('agx-ini-arq').onclick=function(){ fecharCapa(); try{ loadProjectFromFile(); }catch(e){} };
     $('agx-ini-direto').onchange=function(){ try{ localStorage.setItem(ESCOLHER_KEY, this.checked?'0':'1'); }catch(e){} };
@@ -9814,16 +9880,21 @@ function abrirMapasModal(){
     h+='<button class="agx-btn pri" id="agx-novo-ok" style="width:100%;margin-top:4px">＋ Criar e abrir o novo mapa</button>';
     h+='<div class="agx-note">O mapa atual fica guardado em <b>Mapas anteriores</b>, com experimentos, croquis e dados coletados.</div></div>';
 
-    h+='<div class="agx-sec"><div class="agx-ttl">Mapas anteriores ('+ant.length+')</div>';
-    if(!ant.length) h+='<div class="agx-note">Nenhum ainda. Ao criar um novo mapa, o atual vem para cá. Também dá para importar projetos antigos (.json) como safras anteriores.</div>';
-    ant.forEach(function(m){
-      h+='<div class="agx-card"><div class="agx-nm">'+esc(m.nome)+'</div><div class="agx-sub">'+sub(m)+'</div>';
-      h+='<div class="agx-row" style="margin-top:6px">'+
+    var antAt=ant.filter(function(m){ return !m.arquivado; }), antArq=ant.filter(function(m){ return m.arquivado; });
+    function cardAnt(m){
+      return '<div class="agx-card"><div class="agx-nm">'+esc(m.nome)+'</div><div class="agx-sub">'+sub(m)+'</div>'+
+         '<div class="agx-row" style="margin-top:6px">'+
          '<button class="agx-btn" data-abrir="'+m.id+'">Abrir</button>'+
          '<button class="agx-btn" data-ghost="'+m.id+'">'+(ghosts[m.id]?'Tirar do mapa':'Sobrepor no mapa atual')+'</button>'+
          '<button class="agx-btn" data-exp="'+m.id+'">Salvar arquivo</button>'+
+         '<button class="agx-btn" data-arqm="'+m.id+'">'+(m.arquivado?'↩ Desarquivar':'🗄 Arquivar')+'</button>'+
          '<button class="agx-btn dan" data-del="'+m.id+'">Excluir</button></div></div>';
-    });
+    }
+    h+='<div class="agx-sec"><div class="agx-ttl">Mapas anteriores ('+antAt.length+')</div>';
+    if(!ant.length) h+='<div class="agx-note">Nenhum ainda. Ao criar um novo mapa, o atual vem para cá. Também dá para importar projetos antigos (.json) como safras anteriores.</div>';
+    antAt.forEach(function(m){ h+=cardAnt(m); });
+    if(antArq.length) h+='<details style="margin:6px 0"><summary class="agx-ttl" style="cursor:pointer">🗄 Arquivados ('+antArq.length+')</summary>'+
+      '<div class="agx-note">Não aparecem na tela de abertura, mas continuam guardados neste aparelho e entram no backup.</div>'+antArq.map(cardAnt).join('')+'</details>';
     h+='<button class="agx-btn" id="agx-imp" style="width:100%">📂 Importar projeto antigo como mapa anterior</button>';
     h+='<div class="agx-note"><b>Sobrepor</b> mostra em lilás onde estavam os experimentos daquela safra, útil para planejar a rotação.</div></div>';
     h+='<label class="agx-chk" style="margin:0 0 10px"><input type="checkbox" id="agx-perguntar"'+(querEscolher()?' checked':'')+'><span>Ao abrir o AgroLayout, perguntar qual mapa abrir</span></label>';
@@ -9856,6 +9927,9 @@ function abrirMapasModal(){
     bg.querySelectorAll('[data-ghost]').forEach(function(b){ b.onclick=function(){ toggleGhost(b.dataset.ghost); }; });
     bg.querySelectorAll('[data-exp]').forEach(function(b){ b.onclick=function(){ exportarMapa(b.dataset.exp); }; });
     bg.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ excluirMapa(b.dataset.del, b); }; });
+    bg.querySelectorAll('[data-arqm]').forEach(function(b){ b.onclick=function(){
+      KV.get('mapas', b.dataset.arqm).then(function(rec){ if(!rec) return; rec.arquivado=!rec.arquivado; return KV.put('mapas', rec).then(function(){ msg(rec.arquivado?'🗄 Arquivado':'↩ De volta à lista'); abrirMapasModal(); }); });
+    }; });
     $('agx-glob').onclick=function(){ abrirVisaoGlobal(); };
     $('agx-bk').onclick=function(){ backupCompleto(); };
     $('agx-rs').onclick=function(){ restaurarBackup(this); };
@@ -10729,7 +10803,7 @@ function scriptR(exp){
   }
   cols.forEach(function(c){
     var y='dados$'+c.r;
-    L0.push('# ── '+c.v.name+(c.v.unit?' ('+c.v.unit+')':'')+((c.v.tipo==='sub'||c.v.tipo==='cob')&&c.v.sub>1?' — média das '+c.v.sub+(c.v.tipo==='cob'?' fotos':' subamostras'):'')+(c.v.tipo==='cob'&&window.cobParTxt?' — cobertura verde por foto (Patrignani & Ochsner, 2015): '+cobParTxt(c.v):'')+' ──');
+    L0.push('# ── '+c.v.name+(c.v.unit?' ('+c.v.unit+')':'')+((c.v.tipo==='sub'||c.v.tipo==='cob')&&c.v.sub>1?' — média das '+c.v.sub+(c.v.tipo==='cob'?' fotos':' subamostras'):'')+(c.v.tipo==='cob'&&window.cobParTxt?' — cobertura verde por foto, método de Patrignani & Ochsner (2015), calculada a 1280 px: '+cobParTxt(c.v):'')+' ──');
     switch(exp.delin){
       case 'DBC': L0.push('dbc(dados$trat, dados$bloco, '+y+', quali = TRUE, mcomp = "tukey", sigT = 0.05, sigF = 0.05)'); break;
       case 'DIC': L0.push('dic(dados$trat, '+y+', quali = TRUE, mcomp = "tukey", sigT = 0.05, sigF = 0.05)'); break;
@@ -11428,17 +11502,36 @@ function projetoAtual(){
 }
 function gerarPacote(){
   if(!isCoord()) return;
-  EQ.versao=(EQ.versao||0)+1; salvar();
-  var p=projetoAtual();
-  var eqPub={id:EQ.id, nome:EQ.nome, criado:EQ.criado, coord:{nome:EQ.coord.nome}, versao:EQ.versao, papel:'colaborador'};
-  var pkg={formato:'agrolayout-pacote-equipe', v:1, gerado:agora(), app:'AgroLayout',
-    proj:{version:4, e1:p.e1||[], exps:p.exps||[], vars:p.vars||[], coleta:p.coleta||{}, manejo:p.manejo||[], equipe:eqPub}};
-  try{ if(typeof window.gdInfoPacote==='function'){ var gdi=window.gdInfoPacote(); if(gdi) pkg.drive=gdi; } }catch(e){}   // (v61)
-  var nome='equipe_'+slug(EQ.nome)+'_v'+EQ.versao+'.json';
-  var blob=new Blob([JSON.stringify(pkg)], {type:'application/json'});
-  compartilhar(nome, blob, 'Pacote da equipe — '+EQ.nome).then(function(st){
-    if(st==='cancelado'){ msg('Envio cancelado','ty'); return; }
-    msg(st==='drive' ? '☁️ Pacote salvo na pasta do Drive (v'+EQ.versao+'): a equipe atualiza pelo ☁️' : st==='baixado' ? '✓ Pacote salvo: '+nome+' — envie este arquivo à equipe' : '✓ Pacote enviado ('+nome+')', null, 5000);
+  escolherExpsPacote().then(function(ids){
+    if(!ids) return;
+    var pkg=pacoteDe(ids, '', '');
+    var nome='equipe_'+slug(EQ.nome)+(ids.length<(window.exps||[]).length?'_'+ids.length+'exp':'')+'_v'+EQ.versao+'.json';
+    var blob=new Blob([JSON.stringify(pkg)], {type:'application/json'});
+    compartilhar(nome, blob, 'Pacote da equipe — '+EQ.nome).then(function(st){
+      if(st==='cancelado'){ msg('Envio cancelado','ty'); return; }
+      msg(st==='drive' ? '☁️ Pacote salvo na pasta do Drive (v'+EQ.versao+')' : st==='baixado' ? '✓ Pacote salvo: '+nome+' — envie este arquivo à pessoa' : '✓ Pacote enviado ('+nome+')', null, 6000);
+    });
+  });
+}
+/* (v62) escolher os experimentos que vão no pacote (o selecionado já vem marcado) */
+function escolherExpsPacote(){
+  return new Promise(function(res){
+    var EX=window.exps||[], atv=(window.activeExp!=null?window.activeExp:(EX[0]&&EX[0].id));
+    if(EX.length<=1){ res(EX.map(function(e){ return e.id; })); return; }
+    var d=document.createElement('div');
+    d.style.cssText='position:fixed;inset:0;z-index:7000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+    d.innerHTML='<div style="background:var(--surf,#0d1117);border:1px solid var(--bord,#30363d);border-radius:10px;padding:14px;width:min(380px,100%);color:var(--txt,#e6edf3)">'+
+      '<b style="font-size:14px">Quais experimentos vão no pacote?</b>'+
+      '<div style="font-size:11px;color:var(--mut,#8b949e);margin:4px 0 8px">A pessoa recebe só os marcados.</div>'+
+      '<div style="max-height:45vh;overflow:auto">'+EX.map(function(e){ return '<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:5px 0"><input type="checkbox" value="'+e.id+'"'+(e.id===atv?' checked':'')+'> '+esc(e.name)+'</label>'; }).join('')+'</div>'+
+      '<div style="display:flex;gap:6px;margin-top:10px"><button class="agx-btn" id="eq-px-no" style="flex:1">Cancelar</button><button class="agx-btn pri" id="eq-px-ok" style="flex:2">📦 Gerar pacote</button></div></div>';
+    document.body.appendChild(d);
+    d.querySelector('#eq-px-no').onclick=function(){ d.remove(); res(null); };
+    d.querySelector('#eq-px-ok').onclick=function(){
+      var ids=[].map.call(d.querySelectorAll('input:checked'), function(i){ return Number(i.value); });
+      if(!ids.length){ msg('Marque pelo menos um experimento','ty'); return; }
+      d.remove(); res(ids);
+    };
   });
 }
 
@@ -12053,6 +12146,35 @@ function carregarThumbsParcela(ctx){
   }).catch(function(){});
 }
 
+/* (v62) pacote com só os experimentos escolhidos para uma pessoa (o resto do mapa não vai junto) */
+function garantirCoord(nomeConta){
+  if(isCoord()) return;
+  var nm=meuNome() || setMeuNome(nomeConta||'Pesquisador');
+  EQ={id:uid('eq'), nome:nomeSugerido()||'Ensaios', criado:agora(), coord:{nome:nm, disp:disp()}, versao:0, papel:'coordenador',
+      lotes:[], registro:[], recebidos:{}, lanc:[], envios:[]};
+  FOTOS.all().then(function(a){
+    var pid=projId();
+    return Promise.all(a.filter(function(m){ return !m.eq && m.proj===pid; }).map(function(m){ m.eq=EQ.id; return FOTOS.put(m); }));
+  }).catch(function(){});
+  salvar(); try{ aplicarModo(); }catch(e){}
+}
+function pacoteDe(expIds, para, nomeConta){
+  garantirCoord(nomeConta);
+  EQ.versao=(EQ.versao||0)+1; salvar();
+  var p=projetoAtual(), ok={};
+  expIds.forEach(function(id){ ok[String(id)]=1; });
+  var exps=(p.exps||[]).filter(function(e){ return ok[String(e.id)]; });
+  var vars=(p.vars||[]).filter(function(v){ return !(v.soExps&&v.soExps.length) || v.soExps.some(function(id){ return ok[String(id)]; }); });
+  var coleta={};
+  Object.keys(p.coleta||{}).forEach(function(k){ if(ok[k.split('_B')[0]]) coleta[k]=p.coleta[k]; });
+  var manejo=(p.manejo||[]).filter(function(m){ return ok[String(m.expId)]; });
+  var eqPub={id:EQ.id, nome:EQ.nome, criado:EQ.criado, coord:{nome:EQ.coord.nome}, versao:EQ.versao, papel:'colaborador'};
+  var pkg={formato:'agrolayout-pacote-equipe', v:1, gerado:agora(), app:'AgroLayout', para:para||'', expIds:exps.map(function(e){ return e.id; }),
+    proj:{version:4, e1:p.e1||[], exps:exps, vars:vars, coleta:coleta, manejo:manejo, equipe:eqPub}};
+  try{ if(typeof window.gdInfoPacote==='function'){ var gdi=window.gdInfoPacote(); if(gdi){ pkg.drive=gdi; delete pkg.drive.pacoteFile; } } }catch(e){}   // o arquivo da pessoa é outro
+  return pkg;
+}
+
 /* (v62) foto da cobertura verde: entra como foto da parcela e substitui a anterior da mesma leitura */
 function salvarFotoCob(canvas, dataURL, ctx, cob, leg){
   pedirPos();
@@ -12075,7 +12197,7 @@ window.eqAbrirGaleria=abrirGaleria;
 window._eq={estado:function(){ return EQ; }, manejo:function(){ return MAN; }, montarRevisao:montarRevisao, receberObjs:receberObjs,
   aplicarRevisao:aplicarRevisao, desfazerLote:desfazerLote, abrirPacote:abrirPacote, norm:norm, igual:igual, rev:function(){ return _rev; },
   setRevEsc:function(i,v){ _rev.itens[i].esc=v; }, gerarPacote:gerarPacote, enviar:enviarContribuicao, fotos:FOTOS,
-  salvarFotoCob:salvarFotoCob, metaPut:function(m){ return fReq('meta','readwrite',function(s){ return s.put(m); }); }};
+  salvarFotoCob:salvarFotoCob, pacoteDe:pacoteDe, metaPut:function(m){ return fReq('meta','readwrite',function(s){ return s.put(m); }); }};
 
 /* ganchos que trocam funções globais: instalados já, antes do app restaurar o projeto */
 instalarGanchosColeta();
@@ -12502,7 +12624,10 @@ window.gdGuardarPacote=function(eqId, d){
 function receberDoDrive(){
   var rec=lig(); if(!rec){ abrirPainel(); msg('Ligue este mapa a uma pasta do Drive primeiro','ty'); return; }
   token(true).then(function(){ return sub(rec, 'coletas'); }).then(function(pid){
-    return filhos(pid, "mimeType='application/json'").then(function(vis){
+    var lerTudo=Promise.all([filhos(pid, "mimeType='application/json'"), filhos(pid, "mimeType='"+FOLDER+"'")]).then(function(r){
+      return Promise.all(r[1].map(function(d){ return filhos(d.id, "mimeType='application/json'"); })).then(function(subs){ return r[0].concat.apply(r[0], subs); });
+    });   // (v62) cada pessoa grava na subpasta dela
+    return lerTudo.then(function(vis){
       var r=rec.recebidos||{}, novos=vis.filter(function(f){ return !r[f.id]; });
       if(novos.length) return novos;
       return escolher({titulo:'Selecione as coletas da equipe (pode marcar várias)', multi:true, pai:pid, mime:'application/json'});
@@ -12721,18 +12846,27 @@ function abrirPainel(soAtualizar){
          '<div class="agx-note" style="margin:0 0 6px">"📦 Enviar pacote à equipe" grava o pacote na pasta Projeto. Os colaboradores gravam as leituras em "Coletas da equipe".</div>'+
          '<div class="gd-row"><button class="agx-btn pri" id="gd-receber"'+(tokOk()?'':' disabled')+'>☁️ Receber coletas do Drive</button></div></div>';
     }
-    h+='<div class="agx-sec"><div class="agx-ttl">Dar acesso à equipe</div>'+
-       '<div class="agx-note" style="margin:0 0 6px">Cada pessoa vê a pasta (Leitor) e pode gravar só em "Coletas da equipe" e "Fotos" (Editor). O Google avisa por e-mail.</div>'+
-       '<textarea class="agx-inp" id="gd-emails" rows="2" style="width:100%;box-sizing:border-box" placeholder="email1@gmail.com, email2@setrem.com.br"></textarea>'+
-       '<div class="gd-row"><button class="agx-btn" id="gd-share"'+(tokOk()?'':' disabled')+'>👥 Dar acesso</button><button class="agx-btn" id="gd-quem"'+(tokOk()?'':' disabled')+'>Quem tem acesso</button></div><div id="gd-acessos"></div></div>';
-    /* (v62) convite por link */
-    h+='<div class="agx-sec"><div class="agx-ttl">📲 Convite pelo WhatsApp</div>'+
-       (rec.pacoteFile ?
-         '<div class="agx-note" style="margin:0 0 6px">A pessoa toca no link, entra com o Google e o ensaio já abre no celular dela, com as coletas indo para esta pasta. Dê o acesso ao e-mail dela acima antes de mandar.</div>'+
-         '<div class="gd-row"><button class="agx-btn pri" id="gd-conv">📲 Enviar convite</button><button class="agx-btn" id="gd-conv-cp">🔗 Copiar link</button></div>' :
-         '<div class="agx-note" style="margin:0 0 6px">Primeiro gere o pacote da equipe: 👥 Equipe → 📦 Enviar pacote à equipe (com o Drive ligado, ele vai para a pasta Projeto). Depois o convite fica disponível aqui.</div>'+
-         '<div class="gd-row"><button class="agx-btn" id="gd-conv-eq">👥 Abrir Equipe</button></div>')+
-       '<div class="agx-note">Enquanto o app estiver "em teste" no Google Cloud, o e-mail da pessoa também precisa estar na lista de usuários de teste.</div></div>';
+    /* (v62) convite por pessoa, com os experimentos escolhidos */
+    var EX=(window.exps||[]), atv=(window.activeExp!=null?window.activeExp:(EX[0]&&EX[0].id));
+    var CV=rec.convites||{}, emails=Object.keys(CV);
+    h+='<div class="agx-sec"><div class="agx-ttl">📲 Convidar uma pessoa</div>'+
+       '<div class="agx-note" style="margin:0 0 6px">Ela recebe só os experimentos marcados, lança os dados no celular e as coletas vêm para esta pasta. Não vê os outros experimentos nem as planilhas.</div>'+
+       '<input class="agx-inp" id="gd-cv-email" type="email" style="width:100%;box-sizing:border-box" placeholder="e-mail Google da pessoa">'+
+       '<div class="gd-st" style="margin-top:6px">Experimentos para ela:</div>'+
+       '<div id="gd-cv-exps" style="max-height:150px;overflow:auto;border:1px solid var(--bord,#30363d);border-radius:5px;padding:4px 6px;margin-top:2px">'+
+         (EX.length?EX.map(function(e){ return '<label class="agx-chk" style="margin:2px 0"><input type="checkbox" value="'+e.id+'"'+(e.id===atv?' checked':'')+'> '+esc(e.name)+'</label>'; }).join(''):'<div class="agx-note">Nenhum experimento no mapa.</div>')+
+       '</div>'+
+       '<div class="gd-row"><button class="agx-btn pri" id="gd-cv-env"'+(tokOk()&&EX.length?'':' disabled')+'>📲 Dar acesso e enviar convite</button></div>';
+    if(emails.length){
+      h+='<div class="gd-st" style="margin-top:8px">Já convidados:</div><table class="agx-tbl"><tr><th>Pessoa</th><th>Experimentos</th><th></th></tr>'+
+        emails.map(function(em, i){
+          var nm=(CV[em].exps||[]).map(function(id){ var e=EX.filter(function(x){ return x.id===id; })[0]; return e?esc(e.name):'<i>removido</i>'; }).join(', ');
+          return '<tr><td>'+esc(em)+'</td><td>'+nm+'</td><td><button class="agx-btn" data-cvi="'+i+'" title="Mandar o convite de novo">📲</button></td></tr>';
+        }).join('')+'</table>'+
+        '<div class="gd-row"><button class="agx-btn" id="gd-cv-atu"'+(tokOk()?'':' disabled')+'>🔄 Atualizar os pacotes de todos</button><button class="agx-btn" id="gd-quem"'+(tokOk()?'':' disabled')+'>Quem tem acesso</button></div>'+
+        '<div class="agx-note">Mudou o croqui, as variáveis ou o manejo? Toque em 🔄 e avise a pessoa para tocar em "📥 Atualizar pacote". Para incluir outro experimento para alguém, convide de novo com o mesmo e-mail marcando todos os experimentos dela.</div><div id="gd-acessos"></div>';
+    }
+    h+='<div class="agx-note">Enquanto o app estiver "em teste" no Google Cloud, o e-mail da pessoa também precisa estar na lista de usuários de teste.</div></div>';
     h+='<div class="agx-sec"><button class="agx-btn dan" id="gd-desligar">Desligar este mapa da pasta</button><div class="agx-note">Não apaga nada no Drive nem no aparelho; só para de salvar lá.</div></div>';
   }
   var bg=caixa(h);
@@ -12773,17 +12907,25 @@ function abrirPainel(soAtualizar){
       var q=bg.querySelector('#gd-quem'); if(q) q.click();
     }).catch(falha);
   });
-  on('gd-conv', function(){ enviarConvite(rec); });
-  on('gd-conv-cp', function(){ copiarConvite(rec); });
-  on('gd-conv-eq', function(){ var m=$('gd-modal'); if(m) m.classList.remove('on'); if(window.eqAbrir) window.eqAbrir(); });
+  on('gd-cv-env', function(bt){
+    var em=(bg.querySelector('#gd-cv-email').value||'').trim();
+    var ids=[].map.call(bg.querySelectorAll('#gd-cv-exps input:checked'), function(i){ return Number(i.value); });
+    ocupado(bt, 'Preparando o convite…', convidarPessoa(em, ids)).then(function(r){
+      msg('✓ '+r.email+' tem acesso a: '+r.exps.join(', '), null, 6000);
+      enviarConvitePessoa(lig(), r.email);
+      abrirPainel(true);
+    }).catch(falha);
+  });
+  on('gd-cv-atu', function(bt){ ocupado(bt, 'Atualizando…', atualizarPacotesPessoas()).then(function(n){ msg('✓ '+n+' pacote(s) atualizado(s)', null, 4000); }).catch(falha); });
+  [].forEach.call(bg.querySelectorAll('[data-cvi]'), function(b){ b.onclick=function(){ var em=Object.keys(rec.convites||{})[+b.getAttribute('data-cvi')]; if(em) enviarConvitePessoa(rec, em); }; });
   on('gd-quem', function(bt){
-    ocupado(bt, 'Buscando…', Promise.all([acessos(rec.pasta), rec.sub && rec.sub.coletas ? acessos(rec.sub.coletas) : []])).then(function(r){
+    ocupado(bt, 'Buscando…', Promise.all([rec.sub && rec.sub.coletas ? acessos(rec.sub.coletas) : acessos(rec.pasta), rec.sub && rec.sub.coletas ? acessos(rec.sub.coletas) : []])).then(function(r){
       var ed={}; r[1].forEach(function(x){ if(x.role==='writer') ed[x.emailAddress]=1; });
       var el=bg.querySelector('#gd-acessos');
       el.innerHTML='<table class="agx-tbl"><tr><th>Pessoa</th><th>Acesso</th></tr>'+r[0].filter(function(x){ return x.type==='user'; }).map(function(x){
         var pap=x.role==='owner'?'dono':(ed[x.emailAddress]?'grava coletas e fotos':(x.role==='writer'?'editor':'só vê'));
         return '<tr><td>'+esc(x.displayName||x.emailAddress)+'<div class="agx-sub">'+esc(x.emailAddress||'')+'</div></td><td>'+pap+'</td></tr>';
-      }).join('')+'</table><div class="agx-note">Para tirar o acesso de alguém, use "Abrir a pasta no Drive" → Compartilhar.</div>';
+      }).join('')+'</table><div class="agx-note">Para tirar o acesso de alguém: no Drive, abra "Coletas da equipe", "Fotos" e o pacote_… da pessoa (pasta Projeto) → Compartilhar.</div>';
     }).catch(falha);
   });
   var ck=bg.querySelector('#gd-auto'); if(ck) ck.onchange=function(){ ST.auto=ck.checked; gravar(); if(ck.checked) tentar(); };
@@ -12899,13 +13041,82 @@ function mostrarConvite(){
 }
 lerConviteURL();
 
+/* ───────────── (v62) convidar uma pessoa para experimentos escolhidos ─────────────
+   Cada pessoa recebe um pacote próprio (pacote_<e-mail>.json) só com os experimentos dela.
+   Ela ganha acesso a esse arquivo e às pastas "Coletas da equipe" e "Fotos": não à pasta do mapa,
+   onde ficam o projeto completo e as planilhas de todos os experimentos. */
+/* pacote da pessoa: só os experimentos dela, e o Drive apontando para a subpasta dela */
+function pacotePessoa(expIds, email, pastaColetas){
+  var pkg=window._eq.pacoteDe(expIds, email, ST.nomeConta||'');
+  if(pkg.drive){ delete pkg.drive.fotos; if(pastaColetas) pkg.drive.coletas=pastaColetas; }
+  return pkg;
+}
+function nomePacotePessoa(email){ return 'pacote_'+slug(String(email).toLowerCase())+'.json'; }
+function convidarPessoa(email, expIds){
+  var rec=lig(); if(!rec) return Promise.reject(new Error('ligue este mapa a uma pasta do Drive primeiro'));
+  email=String(email||'').trim().toLowerCase();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return Promise.reject(new Error('e-mail inválido'));
+  if(!expIds.length) return Promise.reject(new Error('escolha pelo menos um experimento'));
+  if(!(window._eq && window._eq.pacoteDe)) return Promise.reject(new Error('módulo da equipe indisponível'));
+  return token(true).then(function(){ return Promise.all([sub(rec,'projeto'), sub(rec,'coletas')]); }).then(function(ids){
+    /* subpasta da pessoa dentro de "Coletas da equipe": ela não vê as coletas dos outros */
+    var pastaPessoa=filhos(ids[1], "mimeType='"+FOLDER+"' and name='"+aspas(email)+"'").then(function(a){ return a.length ? a[0].id : criarPasta(email, ids[1]).then(function(f){ return f.id; }); });
+    var pkg=null;
+    return pastaPessoa.then(function(pp){
+      pkg=pacotePessoa(expIds, email, pp);
+      return enviarPorCima(nomePacotePessoa(email), new Blob([JSON.stringify(pkg)], {type:'application/json'}), ids[0]).then(function(f){ return [f, pp]; });
+    }).then(function(r){
+      var f=r[0], pp=r[1];
+      return darAcesso(f.id, email, 'reader', true)
+        .then(function(){ return darAcesso(pp, email, 'writer', false); })
+        .then(function(){
+          rec.convites=rec.convites||{};
+          rec.convites[email]={file:f.id, coletas:pp, exps:pkg.expIds, ts:new Date().toISOString()};
+          gravar();
+          return {email:email, file:f.id, exps:pkg.proj.exps.map(function(e){ return e.name; })};
+        });
+    });
+  });
+}
+/* refaz o pacote de cada pessoa (depois de mudar croqui, variáveis etc.) */
+function atualizarPacotesPessoas(){
+  var rec=lig(); if(!rec || !rec.convites) return Promise.resolve(0);
+  var L=Object.keys(rec.convites), n=0;
+  return token(true).then(function(){ return sub(rec,'projeto'); }).then(function(pid){
+    return L.reduce(function(p, em){
+      return p.then(function(){
+        var cv=rec.convites[em], vivos=(cv.exps||[]).filter(function(id){ return (window.exps||[]).some(function(e){ return e.id===id; }); });
+        if(!vivos.length) return;
+        var pkg=pacotePessoa(vivos, em, cv.coletas);
+        return enviar(nomePacotePessoa(em), new Blob([JSON.stringify(pkg)], {type:'application/json'}), pid, cv.file).then(function(){ cv.exps=vivos; n++; });
+      });
+    }, Promise.resolve()).then(function(){ gravar(); return n; });
+  });
+}
+function linkPessoa(rec, email){
+  var cv=rec.convites && rec.convites[email]; if(!cv) return null;
+  var nomes=(cv.exps||[]).map(function(id){ var e=(window.exps||[]).filter(function(x){ return x.id===id; })[0]; return e?e.name:''; }).filter(Boolean);
+  var col=cv.coletas||(rec.sub&&rec.sub.coletas);
+  return {link:SITE+'?convite=1&p='+qs(cv.file)+(col?'&c='+qs(col):'')+'&n='+qs(nomes.join(', ')||rec.nome||''),
+          nomes:nomes};
+}
+function enviarConvitePessoa(rec, email){
+  var L=linkPessoa(rec, email); if(!L) return;
+  var txt='Convite para lançar dados no AgroLayout: '+(L.nomes.length>1?'experimentos ':'experimento ')+L.nomes.join(', ')+'.\n\n'+
+    '1. Abra o link no Chrome do celular\n'+
+    '2. Toque em "Entrar com Google" com o e-mail '+email+'\n'+
+    '3. Na janela do Google, marque os itens e toque em Selecionar\n\n'+L.link;
+  if(navigator.share){ navigator.share({title:'Convite AgroLayout', text:txt}).catch(function(){}); return; }
+  window.open('https://wa.me/?text='+qs(txt), '_blank');
+}
+
 /* ───────────── início ───────────── */
 window.gdAbrir=abrirPainel;
 window.gdReceber=receberDoDrive;
 window.gdAbrirPacote=abrirPacoteDoDrive;
 window.gdAtualizarPacote=function(){ var c=colabAtual(); if(c && c.pacoteFile){ atualizarPacote(); return true; } return false; };
 window._gd={estado:function(){ return ST; }, setTok:function(t, s){ tok=t; tokExp=Date.now()+(s||3600)*1000; }, salvar:salvarProjeto, tentar:tentar, planilhas:function(f){ return atualizarPlanilhas(lig(), f); },
-  linkConvite:linkConvite, aceitarConvite:aceitarConvite, mostrarConvite:mostrarConvite,
+  linkConvite:linkConvite, aceitarConvite:aceitarConvite, mostrarConvite:mostrarConvite, convidarPessoa:convidarPessoa, linkPessoa:linkPessoa, atualizarPacotes:atualizarPacotesPessoas,
   criarEnsaio:criarEnsaio, abrirEnsaio:abrirEnsaioDoDrive, listar:listarEnsaios, receber:receberDoDrive, fotos:enviarFotos, compartilhar:compartilharEquipe, baixar:baixarDoDrive};
 
 window.addEventListener('load', function(){
@@ -12945,10 +13156,11 @@ window.addEventListener('load', function(){
    ══════════════════════════════════════════════════════════════════════ */
 (function(){
 'use strict';
-var PADRAO={rg:0.95, bg:0.95, eg:20};
+var PADRAO={rg:0.95, bg:0.95, eg:20, ruido:false};
 var TOL=5;       // inclinação máxima aceita (graus)
-var MAXA=800;    // lado maior da imagem usada no cálculo (px)
-var MAXF=1600;   // lado maior da foto guardada (px), igual às outras fotos do app
+var MAXA=1280;   // lado maior da imagem usada no cálculo (px) — mesmo tamanho da opção "~1 MPx" do Canopeo
+var MAXF=1600;   // lado maior da foto guardada (px)
+var CORKEY='agrolayout-cob-cor';
 
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -12957,32 +13169,58 @@ function avisar(t,c,ms){ try{ toast(t,c,ms); }catch(e){ console.log(t); } }
 function par(v){
   var c=(v&&v.cob)||{};
   function nb(x,def){ x=parseFloat(x); return isFinite(x)?x:def; }
-  return {rg:nb(c.rg,PADRAO.rg), bg:nb(c.bg,PADRAO.bg), eg:nb(c.eg,PADRAO.eg), alt:(c.alt==null?'':String(c.alt))};
+  return {rg:nb(c.rg,PADRAO.rg), bg:nb(c.bg,PADRAO.bg), eg:nb(c.eg,PADRAO.eg), ruido:!!c.ruido, alt:(c.alt==null?'':String(c.alt))};
 }
-function parTxt(p){ return 'R/G '+vir(p.rg,2)+' · B/G '+vir(p.bg,2)+' · ExG '+vir(p.eg,0)+(p.alt?' · altura '+esc(p.alt)+' cm':''); }
+function parTxt(p){
+  var raz=Math.abs(p.rg-p.bg)<1e-9 ? 'razão '+vir(p.rg,2) : 'R/G '+vir(p.rg,2)+' · B/G '+vir(p.bg,2);
+  return raz+(p.eg!==PADRAO.eg?' · ExG '+vir(p.eg,0):'')+(p.ruido?' · filtro de ruído':'')+(p.alt?' · altura '+esc(p.alt)+' cm':'');
+}
 function nSub(v){ return Math.max(1, parseInt(v&&v.sub,10)||1); }
 function varDe(id){ return (window.vars||[]).find(function(x){ return x.id===id; }); }
 function ehColab(){ try{ var E=window._eq&&window._eq.estado(); return !!(E&&E.papel==='colaborador'); }catch(e){ return false; } }
+function corMascara(){ try{ return localStorage.getItem(CORKEY)||'branco'; }catch(e){ return 'branco'; } }
 
 /* ── cálculo ───────────────────────────────────────────────────────── */
+/* tira manchas verdes isoladas (vizinhança de 4) menores que ~0,005 % da imagem */
+function filtrarRuido(ok, w, h){
+  var N=w*h, min=Math.max(4, Math.round(N*0.00005)), lab=new Int32Array(N), pilha=new Int32Array(N), membros=new Int32Array(N), tirados=0, id=0;
+  for(var i0=0;i0<N;i0++){
+    if(!ok[i0]||lab[i0]) continue;
+    id++; var sp=0, nm=0; pilha[sp++]=i0; lab[i0]=id;
+    while(sp){
+      var i=pilha[--sp]; membros[nm++]=i;
+      var x=i%w;
+      if(x>0 && ok[i-1] && !lab[i-1]){ lab[i-1]=id; pilha[sp++]=i-1; }
+      if(x<w-1 && ok[i+1] && !lab[i+1]){ lab[i+1]=id; pilha[sp++]=i+1; }
+      if(i>=w && ok[i-w] && !lab[i-w]){ lab[i-w]=id; pilha[sp++]=i-w; }
+      if(i<N-w && ok[i+w] && !lab[i+w]){ lab[i+w]=id; pilha[sp++]=i+w; }
+    }
+    if(nm<min){ for(var k=0;k<nm;k++) ok[membros[k]]=0; tirados+=nm; }
+  }
+  return tirados;
+}
 function calcular(img, p, comMascara){
   var w=img.naturalWidth||img.width, h=img.naturalHeight||img.height, s=Math.min(1, MAXA/Math.max(w,h));
   var cw=Math.max(1,Math.round(w*s)), ch=Math.max(1,Math.round(h*s));
   var c=document.createElement('canvas'); c.width=cw; c.height=ch;
   var x=c.getContext('2d'); x.drawImage(img,0,0,cw,ch);
-  var a=x.getImageData(0,0,cw,ch).data, N=cw*ch, n=0;
-  var m=comMascara?x.createImageData(cw,ch):null, md=m?m.data:null;
-  for(var i=0;i<a.length;i+=4){
+  var a=x.getImageData(0,0,cw,ch).data, N=cw*ch, n=0, ok=new Uint8Array(N);
+  for(var i=0,j=0;i<a.length;i+=4,j++){
     var R=a[i], G=a[i+1], B=a[i+2];
-    var ok = G>0 && R<p.rg*G && B<p.bg*G && (2*G-R-B)>p.eg;
-    if(ok) n++;
-    if(md){
-      if(ok){ md[i]=120; md[i+1]=235; md[i+2]=70; }
-      else { md[i]=R*0.22; md[i+1]=G*0.22; md[i+2]=B*0.22; }
-      md[i+3]=255;
+    if(G>0 && R<p.rg*G && B<p.bg*G && (2*G-R-B)>p.eg) ok[j]=1;
+  }
+  var tirados=p.ruido?filtrarRuido(ok, cw, ch):0;
+  for(j=0;j<N;j++) n+=ok[j];
+  var m=null;
+  if(comMascara){
+    m=x.createImageData(cw,ch); var md=m.data, br=corMascara()!=='verde';
+    for(j=0;j<N;j++){
+      var q=j*4;
+      if(ok[j]){ if(br){ md[q]=255; md[q+1]=255; md[q+2]=255; } else { md[q]=120; md[q+1]=235; md[q+2]=70; } }
+      md[q+3]=255;   // fora do dossel: preto, como no Canopeo
     }
   }
-  return {pct:n/N*100, n:n, N:N, w:cw, h:ch, mask:m};
+  return {pct:n/N*100, n:n, N:N, w:cw, h:ch, mask:m, tirados:tirados};
 }
 function carregarImg(src){
   return new Promise(function(res,rej){ var im=new Image(); im.onload=function(){ res(im); }; im.onerror=function(){ rej(new Error('imagem ilegível')); }; im.src=src; });
@@ -12992,7 +13230,7 @@ function reduzir(fonte, w, h){
   var s=Math.min(1, MAXF/Math.max(w,h)), c=document.createElement('canvas');
   c.width=Math.round(w*s); c.height=Math.round(h*s);
   c.getContext('2d').drawImage(fonte,0,0,c.width,c.height);
-  return {canvas:c, data:c.toDataURL('image/jpeg',0.72)};
+  return {canvas:c, data:c.toDataURL('image/jpeg',0.85)};
 }
 function arquivoParaFoto(file){
   return new Promise(function(res,rej){
@@ -13152,53 +13390,77 @@ function pegarArquivo(cam){
   };
   inp.click();
 }
+/* ── controles de ajuste (como no Canopeo: a razão é o ajuste principal) ── */
+function ajusteHTML(px){
+  return '<div class="cob-sl"><span>Razão (R/G e B/G) menor que</span><b id="'+px+'-vra"></b></div>'+
+    '<input type="range" id="'+px+'-ra" min="0.90" max="1.10" step="0.01">'+
+    '<div style="display:flex;justify-content:space-between;font-size:9px;color:#8b949e;margin-top:-2px"><span>← mais rigoroso</span><span>mais permissivo →</span></div>'+
+    '<div class="cob-chips" id="'+px+'-chips">'+[0.95,0.96,0.97,0.98].map(function(n){ return '<span class="cob-chip" data-ra="'+n+'">'+vir(n,2)+'</span>'; }).join('')+'</div>'+
+    '<label class="cob-info" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="'+px+'-ru"> Filtro de ruído: tirar pontinhos verdes isolados (daninhas pequenas, resíduo, artefato de JPEG)</label>'+
+    '<details style="margin-top:6px"><summary class="cob-info" style="cursor:pointer">Mais ajustes</summary>'+
+      '<div class="cob-sl"><span>Excesso de verde (2G − R − B) maior que</span><b id="'+px+'-veg"></b></div>'+
+      '<input type="range" id="'+px+'-eg" min="0" max="80" step="1">'+
+      '<div class="cob-info">O método usa 20. Só mude se souber o porquê.</div>'+
+    '</details>'+
+    '<div class="cob-chips" style="margin-top:8px"><span class="cob-info" style="align-self:center">Máscara:</span>'+
+      '<span class="cob-chip" data-cor="branco">⬜ branca</span><span class="cob-chip" data-cor="verde">🟩 verde</span></div>';
+}
+function ajustePor(px, q){
+  $(px+'-ra').value=q.rg; $(px+'-eg').value=q.eg; $(px+'-ru').checked=!!q.ruido;
+}
+function ajusteLer(px, base){
+  var ra=parseFloat($(px+'-ra').value);
+  return {rg:ra, bg:ra, eg:parseFloat($(px+'-eg').value), ruido:$(px+'-ru').checked, alt:base.alt};
+}
+function ajusteLigar(px, mudou){
+  $(px+'-ra').oninput=mudou; $(px+'-eg').oninput=mudou; $(px+'-ru').onchange=mudou;
+  [].forEach.call(document.querySelectorAll('#'+px+'-chips .cob-chip'), function(c){ c.onclick=function(){ $(px+'-ra').value=c.getAttribute('data-ra'); mudou(); }; });
+  [].forEach.call(document.querySelectorAll('[data-cor]'), function(c){ c.onclick=function(){ try{ localStorage.setItem(CORKEY, c.getAttribute('data-cor')); }catch(e){} mudou(); }; });
+}
+function ajusteMostrar(px, q){
+  $(px+'-vra').textContent=vir(q.rg,2); $(px+'-veg').textContent=vir(q.eg,0);
+  [].forEach.call(document.querySelectorAll('#'+px+'-chips .cob-chip'), function(c){ c.classList.toggle('on', Math.abs(+c.getAttribute('data-ra')-q.rg)<1e-9); });
+  var cor=corMascara(); [].forEach.call(document.querySelectorAll('[data-cor]'), function(c){ c.classList.toggle('on', c.getAttribute('data-cor')===cor); });
+}
+function difere(p, q){ return Math.abs(p.rg-q.rg)>1e-9||Math.abs(p.bg-q.bg)>1e-9||Math.abs(p.eg-q.eg)>1e-9||!!p.ruido!==!!q.ruido; }
 function analisarETela(){
   carregarImg(S.foto.data).then(function(img){
     if(!S) return;
     S.img=img;
     var pa=par(S.vr);
-    S.p={rg:pa.rg, bg:pa.bg, eg:pa.eg, alt:pa.alt};   // começa nos limiares da avaliação
+    S.p={rg:pa.rg, bg:pa.bg, eg:pa.eg, ruido:pa.ruido, alt:pa.alt};   // começa no ajuste da avaliação
     var o=$('cob-ov');
     o.innerHTML='<div class="cob-top">'+tituloHTML()+'</div>'+
       '<div class="cob-res"><div class="cob-grid">'+
         '<div class="cob-cel"><canvas id="cob-c1"></canvas><span class="cob-tag">Foto</span></div>'+
-        '<div class="cob-cel"><canvas id="cob-c2"></canvas><span class="cob-tag">Planta (verde)</span></div></div>'+
+        '<div class="cob-cel"><canvas id="cob-c2"></canvas><span class="cob-tag">Dossel</span></div></div>'+
         '<div class="cob-num" id="cob-pct"></div>'+
-        '<div class="cob-sl"><span>Ajuste: excesso de verde maior que</span><b id="cob-r-veg"></b></div>'+
-        '<input type="range" id="cob-r-eg" min="0" max="80" step="1">'+
-        '<div class="cob-chips" id="cob-r-chips">'+[10,12,15,20,25,30].map(function(n){ return '<span class="cob-chip" data-eg="'+n+'">'+n+'</span>'; }).join('')+'</div>'+
-        '<details style="margin-top:8px"><summary class="cob-info" style="cursor:pointer">Mais ajustes (R/G e B/G)</summary>'+
-          '<div class="cob-sl"><span>R/G menor que</span><b id="cob-r-vrg"></b></div><input type="range" id="cob-r-rg" min="0.5" max="1.5" step="0.01">'+
-          '<div class="cob-sl"><span>B/G menor que</span><b id="cob-r-vbg"></b></div><input type="range" id="cob-r-bg" min="0.5" max="1.5" step="0.01">'+
-        '</details>'+
+        ajusteHTML('cob-r')+
         '<div class="cob-info" id="cob-r-info" style="margin-top:8px"></div>'+
       '</div>'+
       '<div class="cob-bar"><button class="cob-btn" id="cob-ref">↺ Refazer</button><button class="cob-btn pri" id="cob-usar"></button></div>';
     var r0=calcular(img, S.p, false);
     var c1=$('cob-c1'); c1.width=r0.w; c1.height=r0.h; c1.getContext('2d').drawImage(img,0,0,r0.w,r0.h);
-    $('cob-r-eg').value=S.p.eg; $('cob-r-rg').value=S.p.rg; $('cob-r-bg').value=S.p.bg;
-    function lerAjuste(){ S.p.eg=parseFloat($('cob-r-eg').value); S.p.rg=parseFloat($('cob-r-rg').value); S.p.bg=parseFloat($('cob-r-bg').value); redesenhar(); }
-    ['cob-r-eg','cob-r-rg','cob-r-bg'].forEach(function(id){ $(id).oninput=lerAjuste; });
-    [].forEach.call(document.querySelectorAll('#cob-r-chips .cob-chip'), function(c){ c.onclick=function(){ $('cob-r-eg').value=c.getAttribute('data-eg'); lerAjuste(); }; });
+    ajustePor('cob-r', S.p);
+    ajusteLigar('cob-r', function(){ S.p=ajusteLer('cob-r', S.p); redesenhar(); });
     $('cob-x').onclick=fecharTudo;
     $('cob-ref').onclick=function(){ S.foto=null; S.img=null; telaCamera(); };
     $('cob-usar').onclick=usar;
     redesenhar();
   }).catch(function(e){ avisar('Erro na análise: '+e.message,'tr'); });
 }
-function difere(p, q){ return Math.abs(p.rg-q.rg)>1e-9||Math.abs(p.bg-q.bg)>1e-9||Math.abs(p.eg-q.eg)>1e-9; }
 function redesenhar(){
   if(!S||!S.img) return;
   var r=calcular(S.img, S.p, true), c2=$('cob-c2');
   S.pct=r.pct;
   c2.width=r.w; c2.height=r.h; c2.getContext('2d').putImageData(r.mask,0,0);
   $('cob-pct').innerHTML=vir(r.pct,1)+'<span> %</span>';
-  $('cob-r-veg').textContent=vir(S.p.eg,0); $('cob-r-vrg').textContent=vir(S.p.rg,2); $('cob-r-vbg').textContent=vir(S.p.bg,2);
-  [].forEach.call(document.querySelectorAll('#cob-r-chips .cob-chip'), function(c){ c.classList.toggle('on', +c.getAttribute('data-eg')===S.p.eg); });
+  ajusteMostrar('cob-r', S.p);
   var pa=par(S.vr), mud=difere(S.p, pa);
   $('cob-r-info').innerHTML='Avaliação: '+parTxt(pa)+(mud?'<br><b style="color:#e3b341">Ajuste diferente do da avaliação.</b> Ao usar, você escolhe se vale só para esta foto ou para a avaliação toda.':'')+'<br>'+
     (S.incl!=null?'Inclinação na hora da foto: '+vir(S.incl,1)+'°':'Inclinação não medida ('+esc(S.fonte)+')')+
-    '<br>Mexa no ajuste até o verde da máscara cobrir só as plantas (sem palha, solo ou sombra).';
+    (r.tirados?'<br>Filtro de ruído tirou '+vir(r.tirados/r.N*100,2)+' % da imagem em pontinhos isolados.':'')+
+    '<br>Mexa na razão até a máscara cobrir só as plantas (sem palha, solo ou sombra). Mais rigoroso = só o verde bem verde.';
   $('cob-usar').textContent='✓ Usar '+vir(r.pct,1)+' %';
 }
 function valorNaColeta(o, vr, s, txt){
@@ -13235,15 +13497,15 @@ function usar(){
   passo.then(function(alc){
     if(!alc||!S) return;
     var b=$('cob-usar'); if(b) b.disabled=true;
-    var vr=S.vr, s=S.s, ctx=S.ctx, p={rg:S.p.rg, bg:S.p.bg, eg:S.p.eg, alt:pa.alt}, pct=Math.round(S.pct*10)/10;
+    var vr=S.vr, s=S.s, ctx=S.ctx, p={rg:S.p.rg, bg:S.p.bg, eg:S.p.eg, ruido:!!S.p.ruido, alt:pa.alt}, pct=Math.round(S.pct*10)/10;
     if(alc==='toda'){
       try{ snapshotState(); }catch(e){}
-      vr.cob={rg:p.rg, bg:p.bg, eg:p.eg, alt:pa.alt||''};
+      vr.cob={rg:p.rg, bg:p.bg, eg:p.eg, ruido:p.ruido, alt:pa.alt||''};
       try{ autoSaveProject(); }catch(e){}
       try{ renderVars(); }catch(e){}
     }
-    var info={v:vr.id, s:s, pct:pct, rg:p.rg, bg:p.bg, eg:p.eg, alt:p.alt||'', incl:S.incl, fonte:S.fonte, metodo:'Patrignani & Ochsner (2015)', proprio:alc==='so'};
-    var leg=vr.name+(nSub(vr)>1?' foto '+(s+1):'')+(alc==='so'?' ajuste proprio ExG '+vir(p.eg,0):'');
+    var info={v:vr.id, s:s, pct:pct, rg:p.rg, bg:p.bg, eg:p.eg, ruido:p.ruido, alt:p.alt||'', incl:S.incl, fonte:S.fonte, metodo:'Patrignani & Ochsner (2015)', proprio:alc==='so'};
+    var leg=vr.name+(nSub(vr)>1?' foto '+(s+1):'')+(alc==='so'?' ajuste proprio razao '+vir(p.rg,2):'');
     var E=window._eq;
     var gravarFoto=(E&&E.salvarFotoCob)?E.salvarFotoCob(S.foto.canvas, S.foto.data, ctx, info, leg):Promise.resolve(null);
     gravarFoto.catch(function(e){ avisar('A foto não foi guardada ('+e.message+'), mas o valor foi salvo','ty',6000); })
@@ -13284,58 +13546,46 @@ function fotosDaVar(vrId){
 function cobAjustes(varId){
   var vr=varDe(varId); if(!vr) return;
   css();
-  var p=par(vr), orig=JSON.stringify(p), colab=ehColab(), img=null, fotos=[];
+  var p=par(vr), colab=ehColab(), img=null, fotos=[];
   var o=document.createElement('div'); o.className='cob-ov'; o.id='cob-aj';
-  o.innerHTML='<div class="cob-top"><b>⚙ Limiares — '+esc(vr.name)+'<small>valem para todas as fotos desta avaliação</small></b><button class="cob-x" id="cob-aj-x">✕</button></div>'+
+  o.innerHTML='<div class="cob-top"><b>⚙ Ajuste da avaliação — '+esc(vr.name)+'<small>vale para todas as fotos desta avaliação</small></b><button class="cob-x" id="cob-aj-x">✕</button></div>'+
     '<div class="cob-res">'+
       '<div class="cob-grid" id="cob-aj-prev"><div class="cob-info" style="grid-column:1/-1;padding:10px 0">Carregando a última foto…</div></div>'+
       '<div class="cob-num" id="cob-aj-pct" style="font-size:30px"></div>'+
-      '<div class="cob-sl"><span>Excesso de verde (2G − R − B) maior que</span><b id="cob-veg"></b></div>'+
-      '<input type="range" id="cob-seg" min="0" max="80" step="1">'+
-      '<div class="cob-chips" id="cob-chips">'+[10,12,15,20,25,30].map(function(n){ return '<span class="cob-chip" data-eg="'+n+'">'+n+'</span>'; }).join('')+'</div>'+
-      '<div class="cob-sl"><span>R/G menor que</span><b id="cob-vrg"></b></div>'+
-      '<input type="range" id="cob-srg" min="0.5" max="1.5" step="0.01">'+
-      '<div class="cob-sl"><span>B/G menor que</span><b id="cob-vbg"></b></div>'+
-      '<input type="range" id="cob-sbg" min="0.5" max="1.5" step="0.01">'+
+      ajusteHTML('cob-aj')+
       '<div class="cob-sl"><span>Altura da câmera nesta avaliação (cm)</span></div>'+
       '<input type="text" id="cob-alt" inputmode="numeric" placeholder="ex.: 120" style="width:100%;background:#161b22;border:1px solid #30363d;color:#e6edf3;padding:8px 10px;border-radius:5px;font-size:13px">'+
-      '<div class="cob-info" style="margin-top:10px">Excesso de verde <b>menor</b> deixa o cálculo mais sensível: entram como planta pixels mais amarelados ou na sombra. <b>Maior</b> deixa mais exigente. '+
-        'O padrão do método é R/G 0,95 · B/G 0,95 · ExG 20 (Patrignani &amp; Ochsner, 2015).'+
-        (colab?'<br><b style="color:#e3b341">🔒 Só o coordenador altera os limiares.</b>':'')+'</div>'+
+      '<div class="cob-info" style="margin-top:10px">Um pixel conta como dossel quando R/G e B/G ficam abaixo da razão e 2G − R − B passa de 20 (Patrignani &amp; Ochsner, 2015). '+
+        'O padrão do método é razão 0,95; a faixa usual é de 0,95 a 0,98.'+
+        (colab?'<br><b style="color:#e3b341">🔒 Só o coordenador altera o ajuste da avaliação.</b>':'')+'</div>'+
       '<div class="cob-info" id="cob-aj-n" style="margin-top:6px"></div>'+
     '</div>'+
     '<div class="cob-bar"><button class="cob-btn" id="cob-pad">↺ Padrão do método</button><button class="cob-btn pri" id="cob-salv">Salvar</button></div>';
   document.body.appendChild(o);
   function fechar(){ o.remove(); }
   $('cob-aj-x').onclick=fechar;
-  function lerUI(){ return {rg:parseFloat($('cob-srg').value), bg:parseFloat($('cob-sbg').value), eg:parseFloat($('cob-seg').value), alt:$('cob-alt').value.trim()}; }
-  function porUI(q){
-    $('cob-srg').value=q.rg; $('cob-sbg').value=q.bg; $('cob-seg').value=q.eg; $('cob-alt').value=q.alt||'';
-    mostrar();
-  }
+  function lerUI(){ var q=ajusteLer('cob-aj', p); q.alt=$('cob-alt').value.trim(); return q; }
   function mostrar(){
-    var q=lerUI();
-    $('cob-vrg').textContent=vir(q.rg,2); $('cob-vbg').textContent=vir(q.bg,2); $('cob-veg').textContent=vir(q.eg,0);
-    [].forEach.call(document.querySelectorAll('#cob-chips .cob-chip'), function(c){ c.classList.toggle('on', +c.getAttribute('data-eg')===q.eg); });
+    var q=lerUI(); ajusteMostrar('cob-aj', q);
     if(img){
       var r=calcular(img, q, true), c2=$('cob-aj-c2');
       if(c2){ c2.width=r.w; c2.height=r.h; c2.getContext('2d').putImageData(r.mask,0,0); }
       $('cob-aj-pct').innerHTML=vir(r.pct,1)+'<span> % nesta foto</span>';
     }
   }
-  ['cob-srg','cob-sbg','cob-seg'].forEach(function(id){ $(id).oninput=mostrar; });
-  [].forEach.call(document.querySelectorAll('#cob-chips .cob-chip'), function(c){ c.onclick=function(){ $('cob-seg').value=c.getAttribute('data-eg'); mostrar(); }; });
-  $('cob-pad').onclick=function(){ var q=lerUI(); porUI({rg:PADRAO.rg, bg:PADRAO.bg, eg:PADRAO.eg, alt:q.alt}); };
-  if(colab){ ['cob-srg','cob-sbg','cob-seg','cob-alt','cob-pad','cob-salv'].forEach(function(id){ $(id).disabled=true; }); }
-  porUI(p);
+  ajustePor('cob-aj', p); $('cob-alt').value=p.alt||'';
+  ajusteLigar('cob-aj', mostrar);
+  $('cob-pad').onclick=function(){ ajustePor('cob-aj', {rg:PADRAO.rg, bg:PADRAO.bg, eg:PADRAO.eg, ruido:false}); mostrar(); };
+  if(colab){ ['cob-aj-ra','cob-aj-eg','cob-aj-ru','cob-alt','cob-pad','cob-salv'].forEach(function(id){ $(id).disabled=true; }); }
+  mostrar();
   fotosDaVar(vr.id).then(function(L){
     fotos=L;
     var nPr=L.filter(function(m){ return m.cob.proprio; }).length;
     $('cob-aj-n').textContent=L.length?(L.length+' foto(s) já tirada(s) nesta avaliação'+(nPr?', '+nPr+' com ajuste próprio (não mudam aqui)':'')+'. A prévia usa a mais recente.'):'';
-    if(!L.length){ $('cob-aj-prev').innerHTML='<div class="cob-info" style="grid-column:1/-1;padding:10px 0">Ainda não há foto nesta avaliação. Depois da primeira foto, a prévia aparece aqui e muda junto com os limiares.</div>'; return; }
+    if(!L.length){ $('cob-aj-prev').innerHTML='<div class="cob-info" style="grid-column:1/-1;padding:10px 0">Ainda não há foto nesta avaliação. Depois da primeira foto, a prévia aparece aqui e muda junto com o ajuste.</div>'; return; }
     return window._eq.fotos.img(L[0].id).then(carregarImg).then(function(im){
       img=im;
-      $('cob-aj-prev').innerHTML='<div class="cob-cel"><canvas id="cob-aj-c1"></canvas><span class="cob-tag">Foto</span></div><div class="cob-cel"><canvas id="cob-aj-c2"></canvas><span class="cob-tag">Planta (verde)</span></div>';
+      $('cob-aj-prev').innerHTML='<div class="cob-cel"><canvas id="cob-aj-c1"></canvas><span class="cob-tag">Foto</span></div><div class="cob-cel"><canvas id="cob-aj-c2"></canvas><span class="cob-tag">Dossel</span></div>';
       var r=calcular(im, lerUI(), false), c1=$('cob-aj-c1'); c1.width=r.w; c1.height=r.h; c1.getContext('2d').drawImage(im,0,0,r.w,r.h);
       mostrar();
     });
@@ -13343,22 +13593,22 @@ function cobAjustes(varId){
   $('cob-salv').onclick=function(){
     var q=lerUI();
     if(q.alt && isNaN(numBR(q.alt))){ avisar('Altura: use só números (cm)','ty'); return; }
-    var mudouCalc=(q.rg!==p.rg||q.bg!==p.bg||q.eg!==p.eg);
+    var mudouCalc=difere(q, p), mudouAlt=(q.alt||'')!==(p.alt||'');
     function gravar(){
       try{ snapshotState(); }catch(e){}
-      vr.cob={rg:q.rg, bg:q.bg, eg:q.eg, alt:q.alt};
+      vr.cob={rg:q.rg, bg:q.bg, eg:q.eg, ruido:q.ruido, alt:q.alt};
       try{ autoSaveProject(); }catch(e){}
       try{ renderVars(); }catch(e){}
     }
-    if(JSON.stringify(q)===orig){ fechar(); return; }
+    if(!mudouCalc && !mudouAlt){ fechar(); try{ if(window._coletaAtual) coletaRender(); }catch(e){} return; }
     var nRec=fotos.filter(function(m){ return !m.cob.proprio; }).length;
-    if(!mudouCalc||!nRec){ gravar(); fechar(); try{ if(window._coletaAtual) coletaRender(); }catch(e){} avisar('✓ Limiares salvos'); return; }
-    if(!confirm('Para todas as parcelas seguirem o mesmo critério, as '+nRec+' foto(s) desta avaliação serão recalculadas com os novos limiares'+(nRec<fotos.length?' (as com ajuste próprio ficam como estão)':'')+'.\n\nContinuar?')) return;
+    if(!mudouCalc||!nRec){ gravar(); fechar(); try{ if(window._coletaAtual) coletaRender(); }catch(e){} avisar('✓ Ajuste salvo'); return; }
+    if(!confirm('Para todas as parcelas seguirem o mesmo critério, as '+nRec+' foto(s) desta avaliação serão recalculadas com o novo ajuste'+(nRec<fotos.length?' (as com ajuste próprio ficam como estão)':'')+'.\n\nContinuar?')) return;
     gravar();
     $('cob-salv').disabled=true;
     recalcular(vr, function(i,n){ $('cob-aj-n').textContent='Recalculando '+i+' de '+n+'…'; }).then(function(n){
       fechar(); try{ if(window._coletaAtual) coletaRender(); }catch(e){}
-      avisar('✓ Limiares salvos e '+n+' foto(s) recalculada(s)', '', 5000);
+      avisar('✓ Ajuste salvo e '+n+' foto(s) recalculada(s)', '', 5000);
     });
   };
 }
@@ -13372,7 +13622,7 @@ function recalcular(vr, progresso){
       return pr.then(function(){
         return E.fotos.img(m.id).then(carregarImg).then(function(im){
           var r=calcular(im, p, false), pct=Math.round(r.pct*10)/10;
-          m.cob.pct=pct; m.cob.rg=p.rg; m.cob.bg=p.bg; m.cob.eg=p.eg; m.cob.alt=p.alt||''; m.cob.recalc=new Date().toISOString();
+          m.cob.pct=pct; m.cob.rg=p.rg; m.cob.bg=p.bg; m.cob.eg=p.eg; m.cob.ruido=p.ruido; m.cob.alt=p.alt||''; m.cob.recalc=new Date().toISOString();
           var k=m.expId+'|'+m.b+'|'+m.t;
           (porParc[k]=porParc[k]||{e:m.expId, b:m.b, t:m.t, v:[]}).v.push({s:m.cob.s||0, pct:pct});
           feitos++; if(progresso) progresso(feitos, L.length);
