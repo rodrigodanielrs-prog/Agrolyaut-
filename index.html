@@ -11303,10 +11303,10 @@ function updUI(){
   var t=$('eq-banner-txt');
   if(t && isColab()){
     var n2=pendentes();
-    var dc=driveColab(), on=navigator.onLine, tv=tokVivo();
-    var est=!n2 ? ' · tudo enviado' : (!dc ? ' · '+n2+' lançamento(s) a enviar' : (!on ? ' · '+n2+' guardado(s) no celular: vão sozinhos com internet' : (tv ? (_envAuto ? ' · enviando '+n2+'…' : ' · '+n2+' a enviar: vai sozinho') : ' · '+n2+' a enviar: falta entrar no Google')));
+    var dc=driveColab(), on=navigator.onLine, tv=tokVivo(), sp=false; try{ sp=!dc && window.gdColabSemPasta && window.gdColabSemPasta(); }catch(e){}
+    var est=!n2 ? ' · tudo enviado' : (sp ? ' · '+n2+' a enviar: falta liberar a pasta do Drive' : !dc ? ' · '+n2+' lançamento(s) a enviar' : (!on ? ' · '+n2+' guardado(s) no celular: vão sozinhos com internet' : (tv ? (_envAuto ? ' · enviando '+n2+'…' : ' · '+n2+' a enviar: vai sozinho') : ' · '+n2+' a enviar: falta entrar no Google')));
     t.textContent='🔒 Colaborador · '+(EQ.nome||'ensaio')+' · '+(meuNome()||'defina seu nome')+est;
-    var bb=$('eq-banner-btn'); if(bb) bb.textContent=!n2?'📤 Enviar':((dc && on && !tv)?'🔑 Entrar e enviar ('+n2+')':'📤 Enviar ('+n2+')');
+    var bb=$('eq-banner-btn'); if(bb) bb.textContent=!n2?'📤 Enviar':sp?'📂 Liberar pasta e enviar ('+n2+')':((dc && on && !tv)?'🔑 Entrar e enviar ('+n2+')':'📤 Enviar ('+n2+')');
   }
 }
 
@@ -11665,6 +11665,15 @@ function enviarContribuicao(tudo, auto){
   if(!meuNome()){ if(!auto){ abrirEquipe(); msg('Digite e salve seu nome antes de enviar','ty'); } return Promise.resolve(); }
   var lista=EQ.lanc.filter(function(e){ return tudo || !e.env; });
   if(!lista.length){ if(!auto) msg('Nada novo para enviar','ty'); return Promise.resolve(); }
+  var semPasta=false; try{ semPasta=!driveColab() && typeof window.gdColabSemPasta==='function' && window.gdColabSemPasta(); }catch(e){}
+  if(!auto && semPasta){
+    if(!navigator.onLine){ msg('📴 Sem internet: '+lista.length+' lançamento(s) ficam guardados no celular. Com internet, toque de novo em 📤 Enviar','ty',7000); return Promise.resolve(); }
+    msg('Falta liberar a sua pasta de coletas no Drive: toque nela e em "Selecionar"', null, 6000);
+    return window.gdLiberar().then(function(ok){
+      if(ok && driveColab()) return enviarContribuicao(tudo, false);
+      msg('Nada foi enviado: a pasta de coletas não foi liberada','ty',6000);
+    });
+  }
   if(!auto && driveColab()){
     if(!navigator.onLine){ msg('📴 Sem internet: '+lista.length+' lançamento(s) ficam guardados no celular e vão sozinhos para o Drive quando pegar internet','ty',7000); return Promise.resolve(); }
     if(!tokVivo() && window.gdEntrar){
@@ -12765,7 +12774,8 @@ function escolher(o){
           if(d.action===gp.Action.PICKED) res(d.docs||[]);
           else if(d.action===gp.Action.CANCEL) res([]);
         });
-      if(o.pai){ b.addView(mk().setParent(o.pai)); }
+      if(o.ids && o.ids.length){ var vi=mk(); if(vi.setFileIds) vi.setFileIds(o.ids.join(',')); b.addView(vi); }
+      else if(o.pai){ b.addView(mk().setParent(o.pai)); }
       else { b.addView(mk().setOwnedByMe(false)); b.addView(mk()); }
       if(o.multi) b.enableFeature(gp.Feature.MULTISELECT_ENABLED);
       b.build().setVisible(true);
@@ -12777,6 +12787,9 @@ function escolher(o){
 /* destino no Drive de um arquivo que a equipe ia compartilhar (null = segue o caminho antigo) */
 window.gdColabDrive=function(){ var c=colabAtual(); return !!(c && c.coletas && c.coletasOk); };
 window.gdTokOk=function(){ return tokOk(); };
+/* pacote veio do Drive (sabe a pasta), mas a pasta de coletas ainda não foi liberada neste celular */
+window.gdColabSemPasta=function(){ var c=colabAtual(); return !!(c && (c.coletas || c.pasta || c.pacoteFile) && !c.coletasOk); };
+window.gdLiberar=function(){ return liberarColetas(true); };
 window.gdEntrar=function(){ return token(true); };
 window.gdPrepLogin=function(){ try{ if(ambiente()==='web') gis().then(function(){ prepCli(); }).catch(function(){}); }catch(e){} };
 window.gdDestinoArquivo=function(nome){
@@ -12849,15 +12862,18 @@ function atualizarPacote(){
   var c=colabAtual(); if(!c || !c.pacoteFile){ abrirPacoteDoDrive(); return; }
   token(true).then(function(){ return lerPacote(c.pacoteFile, 'pacote'); }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); });
 }
-function liberarColetas(){
-  var c=colabAtual(); if(!c){ msg('Abra o pacote do pesquisador primeiro','ty'); return; }
-  escolher({titulo:'Abra a pasta do ensaio e selecione "Coletas da equipe"', pastas:true, pai:c.pasta||null}).then(function(docs){
-    if(!docs.length) return;
+function liberarColetas(silencioso){
+  var c=colabAtual(); if(!c){ msg('Abra o pacote do pesquisador primeiro','ty'); return Promise.resolve(false); }
+  var o=c.coletas ? {titulo:'Toque na sua pasta de coletas e em "Selecionar"', pastas:true, ids:[c.coletas]}
+                  : {titulo:'Abra a pasta do ensaio e selecione "Coletas da equipe"', pastas:true, pai:c.pasta||null};
+  return escolher(o).then(function(docs){
+    if(!docs.length) return false;
     var d=docs[0];
-    if(c.coletas && d.id!==c.coletas && !confirm('Você escolheu "'+d.name+'", não a pasta "Coletas da equipe". Usar mesmo assim?')) return;
-    c.coletas=d.id; c.coletasOk=true; gravar(); abrirPainel();
+    if(c.coletas && d.id!==c.coletas && !confirm('Você escolheu "'+(d.name||'outra pasta')+'", não a sua pasta de coletas. Usar mesmo assim?')) return false;
+    c.coletas=d.id; c.coletasOk=true; gravar(); if(!silencioso) abrirPainel();
     msg('✓ Pasta liberada: suas coletas vão direto para o Drive', null, 5000);
-  }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); });
+    return true;
+  }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); return false; });
 }
 function compartilharEquipe(emails){
   var rec=lig(); if(!rec) return Promise.resolve();
