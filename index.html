@@ -833,6 +833,15 @@ body{background:var(--bg);color:var(--txt);font-family:var(--fm);font-size:12px;
 
 /* ── TOAST ── */
 .toast{position:fixed;bottom:44px;left:50%;transform:translateX(-50%) translateY(8px);max-width:min(92vw,520px);text-align:center;line-height:1.35;background:var(--grn);color:#07090a;font-family:var(--fh);font-weight:700;font-size:12px;padding:8px 18px;border-radius:5px;z-index:9999;opacity:0;pointer-events:none;transition:all .22s}
+body.coletando .toast{bottom:auto;top:10px}
+#coleta-modal button{min-height:44px}#coleta-prev,#coleta-next{font-size:14px!important;padding:8px 14px!important}
+#coleta-titulo{font-size:24px!important;line-height:1.1}#coleta-subtitulo{font-size:13px!important}#coleta-navinfo{font-size:13px!important;text-decoration:underline;cursor:pointer;padding:4px 0}
+#coleta-form input[type=text],#coleta-form input[type=date]{font-size:18px!important;min-height:44px}
+.cv-card{margin-bottom:14px;padding:8px 10px;border:1px solid transparent;border-radius:8px}.cv-card.alvo{border-color:var(--grn);background:rgba(63,185,80,.07)}
+.cv-notas{display:flex;flex-wrap:wrap;gap:6px}.cv-notas button{flex:1 0 17%;min-width:50px;min-height:50px!important;font-size:20px;font-weight:700;border-radius:8px;border:1px solid var(--bord);background:var(--card);color:var(--txt)}
+.cv-notas button.on{background:var(--grn);color:#07090a;border-color:var(--grn)}.cv-notas.trav{opacity:.6}
+.cv-msg{font-size:13px;font-weight:700;min-height:0;margin-top:4px}.cv-leit{display:flex;gap:6px;overflow-x:auto;margin-bottom:6px}
+.cv-leit button,.cv-nova{font-size:13px;padding:4px 12px;border-radius:20px;border:1px solid var(--bord);background:var(--card);color:var(--txt);white-space:nowrap}.cv-leit button.on{border-color:var(--grn);color:var(--grn)}.cv-nova{margin-top:8px;border-style:dashed;color:var(--grn)}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.ty{background:var(--yel)}.toast.tr{background:var(--red);color:#fff}
 
@@ -1164,7 +1173,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo">Agro<span>Layout</span></div>
+    <div class="logo" title="Versão 69">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v69</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -4122,7 +4131,7 @@ function ordemPlanilha(id){
   ws['!print']={orientation:'portrait'};
   var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Ordem de plantio');
   _xlfnPrefixo(wb);
-  var out=XLSX.write(wb,{bookType:'xlsx',type:'array'}), blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), url=URL.createObjectURL(blob);
+  var out=XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true}), blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), url=URL.createObjectURL(blob);
   var a=document.createElement('a'); a.href=url; a.download='ordem_plantio_'+String(e.name).replace(/[^\w\-]+/g,'_')+'.xlsx'; document.body.appendChild(a); a.click(); a.remove();
   try{ if(typeof window.gdCopiar==='function') window.gdCopiar(a.download, blob, 'cadernos'); }catch(eGd){}   // (v61)
   setTimeout(function(){ URL.revokeObjectURL(url); },2000);
@@ -4246,7 +4255,45 @@ function guiaAplicarAvaliacoes(e,d){
 function _varManNoExp(v,exp){ return !v.soExps || !v.soExps.length || !!(exp && v.soExps.indexOf(exp.id)>=0); }
 /* (v62) nº de subamostras (sub-amostras numéricas ou fotos de cobertura) */
 function _nsubVar(v){ return ((v.tipo==='sub'||v.tipo==='cob')&&v.sub>1)?v.sub:1; }
-function varsDoExp(exp){
+/* (v66) leituras repetidas da mesma variável (doença, cobertura…): a 1ª usa o id da variável; as seguintes, id#AAAAMMDD.
+   Cada leitura vira uma coluna própria na ficha, no caderno e na planilha da equipe. */
+function leitBR(d){ return d.slice(6,8)+'/'+d.slice(4,6)+'/'+d.slice(0,4); }
+function hojeNum(){ var d=new Date(), z=function(n){ return (n<10?'0':'')+n; }; return d.getFullYear()+z(d.getMonth()+1)+z(d.getDate()); }
+function varLeitura(b, d){
+  var v={}; Object.keys(b).forEach(function(k){ v[k]=b[k]; });
+  v.id=b.id+'#'+d; v.leit=d; v._b=b; v.name=b.name+' · leitura '+leitBR(d);
+  if(b.cobL && b.cobL[d]) v.cob=b.cobL[d];
+  return v;
+}
+function acharVar(k){
+  var t=String(k), i=t.indexOf('#'), id=i<0?t:t.slice(0,i), b=(window.vars||[]).find(function(v){ return String(v.id)===id; })||null;
+  return (b && i>=0) ? (/^\d{8}$/.test(t.slice(i+1)) ? varLeitura(b, t.slice(i+1)) : null) : b;
+}
+function varRepete(v){ return v && v.tipo!=='data' && v.tipo!=='txt'; }
+var _leitC={raw:null, m:{}};
+function leitAbertas(){ try{ return JSON.parse(localStorage.getItem('agrolayout-leituras')||'{}'); }catch(e){ return {}; } }
+function leitMapa(){ try{ return (window._agx&&_agx.curId&&_agx.curId())||'local'; }catch(e){ return 'local'; } }
+function leiturasDe(expId, baseId, chaves){
+  var raw=localStorage.getItem('agrolayout-coleta')||'{}', d={};
+  if(_leitC.raw!==raw){
+    _leitC={raw:raw, m:{}}; var o={}; try{ o=JSON.parse(raw); }catch(e){}
+    if(raw.indexOf('#')>=0) Object.keys(o).forEach(function(pk){ var ex=pk.split('_B')[0]; Object.keys(o[pk]).forEach(function(k){ var i=k.indexOf('#'); if(i>0) _leitC.m[ex+'|'+k]=1; }); });
+  }
+  var pre=expId+'|'+baseId+'#'; Object.keys(_leitC.m).forEach(function(k){ if(k.indexOf(pre)===0) d[k.slice(pre.length)]=1; });
+  (leitAbertas()[leitMapa()+'|'+expId+'|'+baseId]||[]).forEach(function(x){ if(d[x] || x===hojeNum()) d[x]=1; });
+  (chaves||[]).forEach(function(k){ var t=String(k).split('#'); if(t.length===2 && t[0]===String(baseId)) d[t[1]]=1; });
+  return Object.keys(d).filter(function(x){ return /^\d{8}$/.test(x); }).sort();
+}
+function varsDoExp(exp, chaves){
+  var out=[];
+  varsBase(exp).forEach(function(v){
+    if(v.guia && v.tipo==='uni' && /^data (de|da|do)\b/i.test(v.name||'')) v.tipo='data';   // data importada que ficou como "Único"
+    out.push(v);
+    if(exp && varRepete(v)) leiturasDe(exp.id, v.id, chaves).forEach(function(d){ out.push(varLeitura(v, d)); });
+  });
+  return out;
+}
+function varsBase(exp){
   var man=vars.filter(function(v){ return !v.guia && _varManNoExp(v,exp); });
   var g=(exp&&exp.guia&&Array.isArray(exp.guia.varIds))?exp.guia.varIds:null;
   if(!g) return man;
@@ -5148,7 +5195,7 @@ function addMarker(exp) {
       iconSize:[24,24],iconAnchor:[12,12],className:''
     })
   }).addTo(MAP);
-  exp.marker.bindTooltip(exp.name+' — arraste para mover',{direction:'top'});
+  exp.marker.bindTooltip(xe(exp.name)+' — arraste para mover',{direction:'top'});
   exp.marker.on('dragstart',function(){ snapshotState(); });
   exp.marker.on('drag',function(e){
     exp.lat=e.latlng.lat; exp.lng=e.latlng.lng;
@@ -5617,7 +5664,7 @@ function renderExpPanel() {
       'background:var(--card);border:1px solid var(--bord);border-radius:12px;'+
       'padding:3px 8px;font-size:10px;color:var(--txt)">'+
       '<span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:'+tColor+'"></span>'+
-      '<span>T'+(i+1)+(exp.tratNames[i]&&exp.tratNames[i]!=='T'+(i+1)?': '+exp.tratNames[i]:'')+'</span>'+
+      '<span>T'+(i+1)+(exp.tratNames[i]&&exp.tratNames[i]!=='T'+(i+1)?': '+xe(exp.tratNames[i]):'')+'</span>'+
       '</div>';
     tratHtml+='<div class="trat-row">'+
       '<span class="trat-n">'+(i+1)+'</span>'+
@@ -5865,7 +5912,7 @@ function checkOverlap(){
   exps.forEach(function(e){ if(!e.visible) return; var cf=trConflitos(e); if(cf.length) warns.push(e.name+': trechos sobrepostos ('+cf.map(function(p){ return trRot(e,p[0])+' × '+trRot(e,p[1]); }).join(', ')+')'); });
   var el=document.getElementById('overlap-status');
   el.innerHTML=warns.length
-    ?'<span style="color:var(--red)">⚠ '+warns.join('<br>')+'</span>'
+    ?'<span style="color:var(--red)">⚠ '+warns.map(xe).join('<br>')+'</span>'
     :'<span style="color:var(--grn)">✓ Sem sobreposições</span>';
 }
 
@@ -5912,7 +5959,7 @@ function renderVars(){
       if(ck.dataset.exp!==String(exp.id)){ ck.checked=!!(exp.guia&&Array.isArray(exp.guia.varIds)); ck.dataset.exp=String(exp.id); }
     }
   }
-  var lista=exp?varsDoExp(exp):vars;
+  var lista=exp?varsBase(exp):vars;
   if(!lista.length){
     el.innerHTML='<div style="font-size:11px;color:var(--mut);padding:4px 0">'+(exp?'Nenhuma variável em <b>'+xe(exp.name)+'</b>. Importe as avaliações do Guia de Ensaios ou adicione abaixo.':'Nenhuma variável no projeto.')+'</div>';
     return;
@@ -6066,7 +6113,7 @@ function updateCadernoPreview(){
   var total = nB*exp.nTrat;
   var fim=ini+total-1;
   var prev=document.getElementById('cad-parc-preview');
-  if(prev) prev.innerHTML='<div style="font-size:11px;color:var(--mut);margin-bottom:4px">Experimento: <b style="color:var(--grn)">'+exp.name+'</b></div>'
+  if(prev) prev.innerHTML='<div style="font-size:11px;color:var(--mut);margin-bottom:4px">Experimento: <b style="color:var(--grn)">'+xe(exp.name)+'</b></div>'
     +'Prévia: <b style="color:var(--grn)">'+ano+'-'+ini+'</b> → <b style="color:var(--grn)">'+ano+'-'+fim+'</b> <span style="color:var(--mut)">('+total+' parcelas)</span>';
 }
 
@@ -6412,7 +6459,7 @@ function exportXLSX(prefixoAno, parcIni, modo, opc){
       var cols=[{wch:7},{wch:7},{wch:7},{wch:28}];
       for(var s=0;s<=nsub;s++) cols.push({wch:12});
       ws['!cols']=cols;
-      XLSX.utils.book_append_sheet(wb,ws,('E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+_abaNome(vr.name)).slice(0,31));
+      XLSX.utils.book_append_sheet(wb,ws,('E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+_abaNome(vr.leit?'L'+leitBR(vr.leit).slice(0,5).replace('/','-')+' '+vr._b.name:vr.name)).slice(0,31));
     });
 
     // ══ ABAS RESUMO + BOX PLOT ═══════════════════════════════════
@@ -6421,7 +6468,7 @@ function exportXLSX(prefixoAno, parcIni, modo, opc){
       if(!_analise) return;
       if(vr.tipo==='txt') return;   // (v59) texto não entra no resumo estatístico
       var nsub=_nsubVar(vr);
-      var shClt=('E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+_abaNome(vr.name)).slice(0,31);
+      var shClt=('E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+_abaNome(vr.leit?'L'+leitBR(vr.leit).slice(0,5).replace('/','-')+' '+vr._b.name:vr.name)).slice(0,31);
       var valColIdx=nsub>1?4+nsub:4;
       var valColLet=String.fromCharCode(65+valColIdx);
       var cRef="'"+shClt+"'!$C$5:$C$"+(4+nP);
@@ -6700,7 +6747,7 @@ function exportXLSX(prefixoAno, parcIni, modo, opc){
   // Use blob download — works in all browsers including file://
   
     _xlfnPrefixo(wb);
-    var wbout = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+    var wbout = XLSX.write(wb, {bookType:'xlsx', type:'array', compression:true});
     var blob  = new Blob([wbout], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     var url   = URL.createObjectURL(blob);
     // ══ PLANILHA DE ANÁLISE ════════════════════════════════════
@@ -6804,7 +6851,7 @@ function renderPrintSel(){
       +'style="accent-color:var(--grn);width:15px;height:15px;flex-shrink:0">'
       +'<span style="width:10px;height:10px;border-radius:50%;background:'+exp.color
       +';display:inline-block;flex-shrink:0"></span>'
-      +'<span>'+exp.name+'</span></label>';
+      +'<span>'+xe(exp.name)+'</span></label>';
   });
   el.innerHTML=html;
 }
@@ -7016,7 +7063,7 @@ function printCroqui(expList){
     var tH    = (nB*exp.pComp+(nB-1)*exp.espBlocos).toFixed(1);
     var ha    = (bW*tH/10000).toFixed(4);
 
-    html += '<h2>' + exp.name + '</h2>';
+    html += '<h2>' + xe(exp.name) + '</h2>';
     html += '<div class="info-box">'
       + (exp.cultura ? '<div><span>Cultura: </span><b>' + xe(exp.cultura) + '</b></div>' : '')
       + (exp.dataSemeadura ? '<div><span>Semeadura: </span><b>' + new Date(exp.dataSemeadura+'T12:00').toLocaleDateString('pt-BR') + '</b></div>' : '')
@@ -7081,7 +7128,7 @@ function printCroqui(expList){
         var tNm  = exp.tratNames[tIdx]||('T'+(tIdx+1));
         html += '<td class="parc" style="background:#'+bg+'44;height:'+plotH+'px">'
           + '<div style="font-size:8px;color:#555">'+parcNum+'</div>'
-          + '<div>' + tNm + '</div>'
+          + '<div>' + xe(tNm) + '</div>'
           + '</td>';
         if(exp.espTrat>0 && t<nT-1){
           html += '<td style="width:'+(exp.espTrat*30)+'px;background:#fafafa;font-size:8px;color:#aaa">'
@@ -7275,7 +7322,7 @@ function autoSaveLastProject(){
       vars: vars,
       coleta: (typeof coletaLoad === 'function' ? coletaLoad() : {})
     };
-    if(typeof window.eqExtras==='function') Object.assign(proj, window.eqExtras());   // (eq v1) equipe + manejo
+    if(typeof window.eqExtras==='function') Object.assign(proj, window.eqExtras(true));   // (eq v1) equipe + manejo
     lsSet('agrolayout-last-project', JSON.stringify(proj));
     _dirtyFlag = true;
     updateSaveIndicator();
@@ -7295,7 +7342,7 @@ function autoSaveProject(){
         dataSemeadura:exp.dataSemeadura,cultura:exp.cultura,sorteioManual:exp.sorteioManual,
         nFatA:exp.nFatA,nFatB:exp.nFatB,fatANames:exp.fatANames,fatBNames:exp.fatBNames,seed:exp.seed,trechos:exp.trechos,trechosSig:exp.trechosSig,guia:exp.guia,arranjo:exp.arranjo,encaixe:exp.encaixe,ordem:exp.ordem,partes:exp.partes};}),
       vars:vars};
-    if(typeof window.eqExtras==='function') Object.assign(proj, window.eqExtras());
+    if(typeof window.eqExtras==='function') Object.assign(proj, window.eqExtras(true));
     lsSet('agrolayout-autosave', JSON.stringify(proj));
   } catch(e){ console.warn('Auto-save failed:', e.message); }
 }
@@ -7312,6 +7359,7 @@ function saveProject(){
   dl(fileName,JSON.stringify(proj,null,2),'application/json');
   // Também salva no localStorage como último projeto
   try {
+    if(typeof window.eqExtras==='function') Object.assign(proj, window.eqExtras(true));
     lsSet('agrolayout-last-project', JSON.stringify(proj));
     localStorage.setItem('agrolayout-last-save', new Date().toLocaleString('pt-BR'));
     localStorage.setItem('agrolayout-last-filename', fileName);
@@ -8209,32 +8257,121 @@ function _coletaGrupos(exp, lista){
   });
   return G;
 }
-function _coletaListaVisivel(exp){
-  var lista=varsDoExp(exp), f=_coletaFiltro[exp.id]||'';
-  if(f && !lista.some(function(vr){ return _coletaGrupoDe(exp,vr)===f; })){ f=''; _coletaFiltro[exp.id]=''; }
-  return f ? lista.filter(function(vr){ return _coletaGrupoDe(exp,vr)===f; }) : lista;
+/* (v66) ficha de campo: todas as variáveis à vista; abre na que é para fazer */
+var _coletaFoco={}, _leitAtiva={}, _coletaUlt='', _digitou=false;
+function _coletaListaVisivel(exp){   // de cada variável, a leitura ativa (a mais nova, ou a escolhida)
+  return varsBase(exp).map(function(v){
+    if(!varRepete(v)) return v;
+    var L=leiturasDe(exp.id, v.id), at=_leitAtiva[exp.id+'|'+v.id];
+    if(at==='1' || !L.length) return v;
+    return varLeitura(v, L.indexOf(at)>=0 ? at : L[L.length-1]);
+  });
 }
-function coletaTrocarFiltro(v){
-  if(!_coletaAtual) return;
-  coletaSalvar(true);   // guarda o que já foi digitado antes de trocar a lista
-  _coletaFiltro[_coletaAtual.expId]=v||'';
-  coletaRender();
+function _temVal(x){ return Array.isArray(x) ? x.some(function(y){ return y!=null && y!==''; }) : (x!=null && x!==''); }
+function coletaFeitas(exp, lista){   // nº de parcelas preenchidas por variável
+  var data=coletaLoad(), pre=exp.id+'_B', n={}; lista.forEach(function(v){ n[v.id]=0; });
+  Object.keys(data).forEach(function(pk){ if(pk.indexOf(pre)===0) lista.forEach(function(v){ if(_temVal(data[pk][v.id])) n[v.id]++; }); });
+  return n;
 }
-
-
-function coletaProgresso(exp){
-  if(!exp) return '0/0';
-  var nB = exp.nBlocos||1;
-  var total = exp.nTrat * nB;
-  var feitas = 0;
-  for(var b=0; b<nB; b++){
-    for(var t=0; t<exp.nTrat; t++){
-      var tIdx = exp.allocs ? exp.allocs[b][t] : t;
-      if(coletaTem(exp.id, b+1, tIdx+1)) feitas++;
-    }
+function _coletaTotal(exp){ return exp.nTrat*(exp.nBlocos||1); }
+function coletaAlvo(exp, lista, feitas){
+  var f=_coletaFoco[exp.id]; if(f && lista.some(function(v){ return String(v.id)===f; })) return f;
+  var tot=_coletaTotal(exp), hoje=Date.now(), melhor=null, dist=1e18;
+  lista.forEach(function(v){
+    if(feitas[v.id]>=tot) return;
+    var a=exp.guia&&exp.guia.av&&exp.guia.av[v._b?v._b.id:v.id], p=a&&a.prev?Date.parse(a.prev+'T12:00'):NaN;
+    var d=v.leit===hojeNum() ? 0 : (isNaN(p) ? 9e17 : Math.abs(p-hoje)); if(d<dist){ dist=d; melhor=v; }
+  });
+  return String((melhor||lista[0]||{}).id||'');
+}
+function coletaIrPara(id, focar){
+  var c=document.getElementById('cv-card-'+id), f=document.getElementById('coleta-form'); if(!c||!f) return;
+  f.scrollTop=c.offsetTop-f.offsetTop-8;
+  if(focar){ var i=c.querySelector('input[data-var]:not([type=hidden]):not([readonly])'); if(i && i.type!=='date'){ i.focus(); try{ i.select(); }catch(e){} } }
+}
+function coletaEscolher(id){ if(!_coletaAtual) return; _coletaFoco[_coletaAtual.expId]=String(id); coletaIrPara(id, true); }
+function coletaVerLeitura(baseId, d){ if(!_coletaAtual) return; if(coletaBarrar()) return; coletaSalvar(true, true); var e=_coletaAtual.expId; _leitAtiva[e+'|'+baseId]=d; _coletaFoco[e]=String(d==='1'?baseId:baseId+'#'+d); _coletaUlt=''; coletaRender(); }
+function coletaNovaLeitura(baseId){
+  var C=_coletaAtual, exp=C&&getExp(C.expId), b=acharVar(baseId); if(!exp||!b||coletaBarrar()) return;
+  coletaSalvar(true, true);
+  var L=leiturasDe(exp.id, b.id), ult=L.length?varLeitura(b, L[L.length-1]):b, n=coletaFeitas(exp,[ult])[ult.id], tot=_coletaTotal(exp), h=hojeNum();
+  if(L.indexOf(h)>=0){ coletaVerLeitura(baseId, h); return; }
+  if(!n){ toast('A leitura atual ainda está vazia: preencha ela primeiro','ty',4000); return; }
+  if(!confirm('Abrir uma nova leitura de "'+b.name+'" com a data de hoje ('+leitBR(h)+')?'+(n<tot?'\n\nA leitura atual está em '+n+' de '+tot+' parcelas. Se a ideia é terminar essa, toque em Cancelar.':''))) return;
+  var A=leitAbertas(), k=leitMapa()+'|'+exp.id+'|'+b.id; A[k]=(A[k]||[]).concat([h]); lsSet('agrolayout-leituras', JSON.stringify(A));
+  delete _leitAtiva[exp.id+'|'+b.id]; _coletaFoco[exp.id]=b.id+'#'+h; _coletaUlt=''; coletaRender();
+}
+/* escala de notas: "nota 1 a 9" → [1,9] */
+function varEscala(v){ var t=(v.unit||'')+' '+((v._b||v).name||''); if(!/nota|escala/i.test(t)) return null; var m=t.match(/(\d+)\s*(?:a|até|-|–)\s*(\d+)/i); return m && +m[2]>+m[1] ? [+m[1],+m[2]] : null; }
+/* confere um valor: erro não salva; aviso só alerta */
+function coletaConfere(exp, v, txt, dados){
+  txt=String(txt==null?'':txt).trim(); if(!txt || v.tipo==='txt') return {};
+  if(v.tipo==='data'){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(txt)) return {aviso:'data incompleta'};
+    var ord=[/semeadura/i,/emerg/i,/flora|floresc/i,/matura/i,/colheita/i], pos=function(n){ if(/matura/i.test(n)) return 3; for(var i=0;i<ord.length;i++) if(ord[i].test(n)) return i; return -1; }, p=pos(v.name), av='';
+    if(txt.replace(/-/g,'')>hojeNum()) av='data no futuro';
+    if(p>=0) varsBase(exp).forEach(function(w){ if(w.tipo!=='data'||w.id===v.id) return; var q=pos(w.name), x=dados&&dados[w.id]; if(q<0||q===p||!/^\d{4}-/.test(x||'')) return; if((q<p&&x>txt)||(q>p&&x<txt)) av='fora de ordem com "'+w.name+'"'; });
+    return av?{aviso:av}:{};
   }
-  var pct = total > 0 ? Math.round(feitas/total*100) : 0;
-  return feitas + '/' + total + ' (' + pct + '%)';
+  var n=numBR(txt), u=(v.unit||'').trim(), e=varEscala(v);
+  if(isNaN(n)) return (e || (u && !/^nota$/i.test(u))) ? {erro:'só número'} : {aviso:'não é número'};
+  if(e) return (n<e[0]||n>e[1]) ? {erro:'a escala vai de '+e[0]+' a '+e[1]} : {};
+  var nm=(v._b||v).name||'';
+  if(u==='%' && !/corre/i.test(nm)){ if(n<0||n>100) return {erro:'percentual vai de 0 a 100'}; if(/umid/i.test(nm)&&(n<5||n>40)) return {aviso:'umidade fora do comum'}; }
+  if(/^(g|kg|cm|m|mm|un|plantas.*)$/i.test(u) && n<0) return {erro:'não pode ser negativo'};
+  return {aviso:coletaDestoa(exp, v, n)};
+}
+function coletaDestoa(exp, v, n){
+  var data=coletaLoad(), pre=exp.id+'_B', eu=_coletaAtual?coletaKey(exp.id,_coletaAtual.bloco,_coletaAtual.trat):'', a=[];
+  Object.keys(data).forEach(function(pk){ if(pk.indexOf(pre)!==0||pk===eu) return; var x=data[pk][v.id]; (Array.isArray(x)?x:[x]).forEach(function(y){ var k=numBR(y); if(!isNaN(k)) a.push(k); }); });
+  if(a.length<8) return ''; a.sort(function(x,y){ return x-y; }); var m=a[Math.floor(a.length/2)];
+  return m>0 && (n>m*3 || n<m/3) ? 'confira: as outras parcelas ficam perto de '+fmtBR(m) : '';
+}
+function coletaMostrarConf(){   // mensagens embaixo de cada campo; devolve os campos com erro
+  var C=_coletaAtual, exp=C&&getExp(C.expId), ruins=[]; if(!exp) return ruins;
+  var dados=coletaGet(C.expId,C.bloco,C.trat);
+  document.querySelectorAll('#coleta-form input[data-var]').forEach(function(i){ i._r=null; });
+  _coletaListaVisivel(exp).forEach(function(v){
+    var el=document.getElementById('cv-msg-'+v.id); if(!el) return; var t='', erro=false;
+    document.querySelectorAll('#coleta-form [data-var="'+v.id+'"]').forEach(function(i){
+      var r=i.readOnly?{}:coletaConfere(exp, v, i.value, dados); i.style.borderColor=r.erro?'var(--red)':r.aviso?'var(--yel)':''; i._erro=!!r.erro;
+      if(r.erro){ erro=true; t='✕ '+r.erro+' — não foi salvo'; } else if(r.aviso && !erro) t='⚠ '+r.aviso;
+    });
+    el.textContent=t; el.style.color=erro?'var(--red)':'var(--yel)'; if(erro) ruins.push(v);
+  });
+  return ruins;
+}
+function coletaBarrar(){ var r=coletaMostrarConf(); if(!r.length) return false; toast('✕ '+r[0].name+': valor inválido. Corrija ou apague antes de sair da parcela','tr',5000); coletaIrPara(r[0].id); return true; }
+function coletaNota(b){
+  var c=b.parentNode, i=c.parentNode.querySelector('input[data-var]'); if(!i) return;
+  if(i.readOnly && !(window.rzPedir && window.rzPedir(i.getAttribute('data-var')))) return;
+  i.value = i.value===b.textContent ? '' : b.textContent;
+  [].forEach.call(c.children, function(x){ x.classList.toggle('on', x.textContent===i.value); });
+  if(_coletaAtual) _coletaFoco[_coletaAtual.expId]=i.getAttribute('data-var');
+  i.dispatchEvent(new Event('change', {bubbles:true}));
+}
+function coletaNumero(exp, b, t){ var n=''; try{ n=window._eq.numParcela(exp.id, b, t); }catch(e){} return n!=='' ? n : (b-1)*exp.nTrat+_coletaPos(exp,b,t)+1; }
+function coletaIrParcela(){
+  var C=_coletaAtual, exp=C&&getExp(C.expId); if(!exp||coletaBarrar()) return;
+  var q=prompt('Ir para a parcela nº:'); if(!q) return; q=q.trim();
+  for(var b=1;b<=(exp.nBlocos||1);b++) for(var p=0;p<exp.nTrat;p++){
+    var t=(exp.allocs?exp.allocs[b-1][p]:p)+1;
+    if(String(coletaNumero(exp,b,t))===q){ coletaSalvar(true, true); C.bloco=b; C.trat=t; C.tratNome=exp.tratNames[t-1]||('T'+t); C.color=PAL[(t-1)%PAL.length]; coletaRender(); return; }
+  }
+  toast('Não achei a parcela '+q,'ty');
+}
+document.addEventListener('focusin', function(ev){ var i=ev.target; if(_coletaAtual && i.closest && i.closest('#coleta-form') && i.getAttribute('data-var') && i.getAttribute('data-var')!=='_obs'){ _coletaFoco[_coletaAtual.expId]=i.getAttribute('data-var'); _digitou=true; } });
+/* tela acesa durante a coleta; dados do navegador marcados como permanentes */
+var _wl=null;
+function telaAcesa(on){ try{ if(on){ if(navigator.wakeLock && !_wl) navigator.wakeLock.request('screen').then(function(w){ _wl=w; w.addEventListener('release', function(){ _wl=null; }); }).catch(function(){}); } else if(_wl){ _wl.release(); _wl=null; } }catch(e){} }
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible' && _coletaAtual) telaAcesa(true); });
+try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){}); }catch(e){}
+
+function coletaProgresso(exp){   // (v66) por avaliação: parcela com um dado qualquer não conta como pronta
+  if(!exp) return '0/0';
+  var L=varsDoExp(exp), tot=_coletaTotal(exp); if(!L.length) return 'sem variáveis';
+  var n=coletaFeitas(exp, L), ok=L.filter(function(v){ return n[v.id]>=tot; }).length, and=L.filter(function(v){ return n[v.id]>0 && n[v.id]<tot; });
+  return ok+' de '+L.length+' avaliações completas'+(and.length?'<br>'+and.map(function(v){ return xe(v.name)+': '+n[v.id]+'/'+tot; }).join('<br>'):'');
 }
 
 function exportColetaJSON(expId){
@@ -8349,11 +8486,15 @@ function abrirColetaModal(exp, bloco, trat, tratNome, color){
   }
 
   _coletaAtual = { expId: exp.id, bloco: bloco, trat: trat, tratNome: tratNome, color: color };
-  coletaRender();
+  _coletaUlt=''; document.body.classList.add('coletando'); telaAcesa(true);
   document.getElementById('coleta-modal').style.display = 'flex';
+  coletaRender();
 }
 
 function fecharColetaModal(){
+  try{ var _r=_coletaAtual?coletaMostrarConf():[]; if(_r.length && !confirm(_r[0].name+': o valor digitado é inválido e não será salvo. Fechar mesmo assim?')) return; }catch(e){}
+  telaAcesa(false); document.body.classList.remove('coletando'); _coletaUlt=''; _digitou=false;
+  try{ coletaAuto(); }catch(e){ console.warn('auto', e); }   // (v65) fechar não perde o que foi digitado
   document.getElementById('coleta-modal').style.display = 'none';
   _coletaAtual = null;
   // Redraw para atualizar indicador de coleta
@@ -8371,39 +8512,38 @@ function coletaRender(){
 
   // Header
   document.getElementById('coleta-color').style.background = _coletaAtual.color;
-  document.getElementById('coleta-titulo').textContent =
-    'T' + trat + ' — ' + _coletaAtual.tratNome;
+  document.getElementById('coleta-titulo').textContent = 'Parcela ' + coletaNumero(exp, bloco, trat);
   document.getElementById('coleta-subtitulo').textContent =
-    exp.name + (exp.delin !== 'NONE' ? ' · Bloco ' + bloco : '');
+    (exp.delin !== 'NONE' ? 'Bloco ' + bloco + ' · ' : '') + 'T' + trat + ' · ' + _coletaAtual.tratNome + ' · ' + exp.name;
 
   // Nav info
   var totalParc = exp.nTrat * ((exp.nBlocos||1));
   var parcN     = (bloco-1)*exp.nTrat + _coletaPos(exp, bloco, trat) + 1;
   document.getElementById('coleta-navinfo').textContent =
-    'Parcela ' + parcN + ' de ' + totalParc;
+    parcN + 'ª de ' + totalParc + ' · ir para…';
 
   // Form
   var dados = coletaGet(exp.id, bloco, trat);
   var html  = '';
-  var _todas = varsDoExp(exp), _grupos = _coletaGrupos(exp, _todas), _lista = _coletaListaVisivel(exp);
+  var _lista = _coletaListaVisivel(exp), _n = coletaFeitas(exp, _lista), _tot = _coletaTotal(exp), _alvo = coletaAlvo(exp, _lista, _n);
   var _qa = function(x){ return xe(x).replace(/"/g,'&quot;'); };
+  var _pk = exp.id+'|'+bloco+'|'+trat, _fm = document.getElementById('coleta-form'), _sc = _fm.scrollTop, _mesma = _coletaUlt===_pk;
 
-  // (v59) escolher o momento de avaliação: mostra só as variáveis daquele momento
-  if(_grupos.length>1){
-    var _f=_coletaFiltro[exp.id]||'';
-    html += '<div style="margin-bottom:14px">'+
-      '<div style="font-size:11px;color:var(--grn);font-weight:700;margin-bottom:4px">📋 Avaliar agora</div>'+
-      '<select onchange="coletaTrocarFiltro(this.value)" style="width:100%;background:var(--card);border:1px solid var(--bord);color:var(--txt);padding:8px 10px;border-radius:5px;font-size:13px">'+
-      '<option value="">Todas as variáveis ('+_todas.length+')</option>'+
-      _grupos.map(function(g){ return '<option value="'+_qa(g.k)+'"'+(g.k===_f?' selected':'')+'>'+xe(g.rot)+' ('+g.n+')</option>'; }).join('')+
+  // (v66) escolher a variável leva até ela; as outras continuam na ficha, é só rolar
+  if(_lista.length>1){
+    html += '<div style="margin-bottom:14px"><div style="font-size:12px;color:var(--grn);font-weight:700;margin-bottom:4px">📋 O que vou avaliar</div>'+
+      '<select id="coleta-escolha" onchange="coletaEscolher(this.value)" style="width:100%;background:var(--card);border:1px solid var(--bord);color:var(--txt);padding:10px;border-radius:5px;font-size:15px">'+
+      _lista.map(function(v){ var a=exp.guia&&exp.guia.av&&exp.guia.av[v._b?v._b.id:v.id], d=a&&a.prev?a.prev.split('-'):null;
+        return '<option value="'+_qa(v.id)+'"'+(String(v.id)===_alvo?' selected':'')+'>'+xe(v.name)+' · '+_n[v.id]+'/'+_tot+(d&&d.length===3&&!v.leit?' · prev. '+d[2]+'/'+d[1]:'')+'</option>'; }).join('')+
       '</select></div>';
   }
 
   _lista.forEach(function(vr, vi){
     var val = dados[vr.id];
-    var _av = exp.guia && exp.guia.av && exp.guia.av[vr.id];
-    html += '<div style="margin-bottom:14px">';
-    html += '<div style="font-size:11px;color:var(--grn);font-weight:700;margin-bottom:4px">'+
+    var _av = exp.guia && exp.guia.av && exp.guia.av[vr._b?vr._b.id:vr.id];
+    var _b0 = vr._b||vr, _L = varRepete(vr) ? leiturasDe(exp.id, _b0.id) : [], _esc = vr.tipo==='uni' ? varEscala(vr) : null;
+    html += '<div class="cv-card'+(String(vr.id)===_alvo?' alvo':'')+'" id="cv-card-'+vr.id+'">';
+    html += '<div style="font-size:14px;color:var(--grn);font-weight:700;margin-bottom:4px">'+
       xe(vr.name) + (vr.unit ? ' <span style="color:var(--mut);font-weight:400">('+xe(vr.unit)+')</span>' : '') +
       '</div>';
     if(_av){
@@ -8414,8 +8554,18 @@ function coletaRender(){
         '</div>';
     }
 
-    if(vr.tipo === 'data'){
-      html += '<input type="date" data-var="'+vr.id+'" value="'+(val||'')+'" '+
+    if(_L.length){   // leituras já abertas: toque para ver ou completar
+      html += '<div class="cv-leit">'+['1'].concat(_L).map(function(d){ var k=d==='1'?_b0.id:_b0.id+'#'+d, x=dados[k], on=String(k)===String(vr.id);
+        return '<button type="button" class="'+(on?'on':'')+'" onclick="coletaVerLeitura(\''+_b0.id+'\',\''+d+'\')">'+(d==='1'?'1ª leitura':leitBR(d).slice(0,5))+(_temVal(x)?': <b>'+xe(Array.isArray(x)?x.filter(Boolean).join('; '):x)+'</b>':'')+'</button>'; }).join('')+'</div>';
+    }
+
+    if(_esc && _esc[1]-_esc[0]<=10){   // nota: um toque
+      html += '<input type="hidden" data-var="'+vr.id+'" value="'+_qa(val||'')+'"><div class="cv-notas">';
+      for(var _k=_esc[0]; _k<=_esc[1]; _k++) html += '<button type="button" class="'+(String(val)===String(_k)?'on':'')+'" onclick="coletaNota(this)">'+_k+'</button>';
+      html += '</div>';
+
+    } else if(vr.tipo === 'data'){
+      html += '<input type="date" data-var="'+vr.id+'" value="'+_qa(val||'')+'" '+
         'style="width:100%;background:var(--card);border:1px solid var(--bord);color:var(--txt);'+
         'padding:9px 12px;border-radius:5px;font-size:14px;color-scheme:dark">';
 
@@ -8427,7 +8577,7 @@ function coletaRender(){
         var sv = subVals[s] || '';
         html += '<div>'+
           '<div style="font-size:9px;color:var(--mut);margin-bottom:2px">Sub '+(s+1)+'</div>'+
-          '<input type="text" data-var="'+vr.id+'" data-sub="'+s+'" value="'+sv+'" '+
+          '<input type="text" data-var="'+vr.id+'" data-sub="'+s+'" value="'+_qa(sv)+'" '+
           'inputmode="decimal" '+
           'style="width:100%;background:var(--card);border:1px solid var(--bord);color:var(--txt);'+
           'padding:7px 9px;border-radius:4px;font-size:13px;text-align:center">'+
@@ -8449,12 +8599,14 @@ function coletaRender(){
 
     } else {
       // Valor único numérico
-      html += '<input type="text" data-var="'+vr.id+'" value="'+(val||'')+'" '+
+      html += '<input type="text" data-var="'+vr.id+'" value="'+_qa(val||'')+'" '+
         'inputmode="decimal" '+
         'style="width:100%;background:var(--card);border:1px solid var(--bord);color:var(--txt);'+
         'padding:10px 12px;border-radius:5px;font-size:14px">';
     }
 
+    html += '<div class="cv-msg" id="cv-msg-'+vr.id+'"></div>';
+    if(varRepete(vr) && (_n[vr.id]>0 || _L.length) && _L.indexOf(hojeNum())<0) html += '<button type="button" class="cv-nova" onclick="coletaNovaLeitura(\''+_b0.id+'\')">＋ Nova leitura (hoje)</button>';
     html += '</div>';
   });
 
@@ -8476,7 +8628,10 @@ function coletaRender(){
       '</div>';
   }
 
-  document.getElementById('coleta-form').innerHTML = html;
+  if(!_mesma && window.rzFechar) window.rzFechar();
+  _fm.innerHTML = html; _coletaUlt = _pk;
+  var _pos=function(){ if(_mesma) _fm.scrollTop=_sc; else coletaIrPara(_alvo, _digitou); };
+  setTimeout(function(){ if(_coletaAtual && _coletaUlt===_pk){ _pos(); coletaMostrarConf(); } }, 0);
 
   // Calcular média das sub-amostras em tempo real
   _lista.forEach(function(vr){
@@ -8508,7 +8663,19 @@ function coletaRender(){
   document.getElementById('coleta-next').disabled = (parcN === totalParc);
 }
 
-function coletaSalvar(silent){
+/* (v65) salva sozinho enquanto digita: grava no aparelho sem redesenhar a ficha (não tira o cursor do lugar) */
+var _autoT=null;
+function coletaAuto(){ clearTimeout(_autoT); _autoT=null; if(!_coletaAtual) return; coletaSalvar(true, true); coletaStatus(coletaMostrarConf().length ? '' : '✓ salvo no aparelho'); }
+function coletaStatus(t){ var e=document.getElementById('coleta-st'); if(e) e.textContent=t; }
+document.addEventListener('input', function(ev){
+  if(!_coletaAtual || !ev.target.closest || !ev.target.closest('#coleta-form') || !ev.target.hasAttribute('data-var')) return;
+  coletaStatus('digitando…'); clearTimeout(_autoT); _autoT=setTimeout(coletaAuto, 700);
+});
+document.addEventListener('change', function(ev){ if(_coletaAtual && ev.target.closest && ev.target.closest('#coleta-form') && ev.target.hasAttribute('data-var')) coletaAuto(); });
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden' && _autoT) coletaAuto(); });
+window.addEventListener('pagehide', function(){ if(_autoT) coletaAuto(); });
+
+function coletaSalvar(silent, semTela){
   if(!_coletaAtual) return;
 
   var exp = getExp(_coletaAtual.expId);
@@ -8526,11 +8693,12 @@ function coletaSalvar(silent){
       var arr = [];
       inputs.forEach(function(inp){
         var s = parseInt(inp.getAttribute('data-sub'));
-        arr[s] = inp.value.trim();
+        arr[s] = coletaConfere(exp, vr, inp.value, antes).erro ? ((Array.isArray(antes[vr.id])&&antes[vr.id][s])||'') : inp.value.trim();
       });
       if(arr.some(function(v){ return v; })) dados[vr.id] = arr; else delete dados[vr.id];
     } else {
       var inp = inputs[0];
+      if(coletaConfere(exp, vr, inp.value, antes).erro) return;   // (v66) valor impossível não entra
       if(inp.value.trim()) dados[vr.id] = inp.value.trim(); else delete dados[vr.id];
     }
   });
@@ -8551,6 +8719,8 @@ function coletaSalvar(silent){
     if(!silent) toast('✓ Dados salvos');
   }
 
+  if(semTela) return;
+  if(!silent && coletaBarrar()) return;
   // Atualizar mapa com indicador
   drawExp(exp);
   coletaRender();
@@ -8573,6 +8743,7 @@ function coletaPrev(){
   var totalParc = exp.nTrat * ((exp.nBlocos||1));
   var parcN     = (_coletaAtual.bloco-1)*exp.nTrat + _coletaPos(exp, _coletaAtual.bloco, _coletaAtual.trat) + 1;
   if(parcN === 1) return;
+  if(coletaBarrar()) return;
 
   // Salva automaticamente antes de navegar
   coletaSalvar();
@@ -8599,6 +8770,7 @@ function coletaNext(){
   var totalParc = exp.nTrat * ((exp.nBlocos||1));
   var parcN     = (_coletaAtual.bloco-1)*exp.nTrat + _coletaPos(exp, _coletaAtual.bloco, _coletaAtual.trat) + 1;
   if(parcN === totalParc) return;
+  if(coletaBarrar()) return;
 
   coletaSalvar();
 
@@ -9185,7 +9357,7 @@ window.addEventListener('load',function(){
       <button onclick="coletaPrev()" id="coleta-prev"
         style="background:var(--card);border:1px solid var(--bord);color:var(--txt);
                font-size:11px;padding:5px 10px;border-radius:4px;cursor:pointer">◀ Anterior</button>
-      <div id="coleta-navinfo" style="flex:1;text-align:center;font-size:10px;color:var(--mut)"></div>
+      <div style="flex:1;text-align:center"><div id="coleta-navinfo" onclick="coletaIrParcela()" style="font-size:10px;color:var(--mut)"></div><div id="coleta-st" style="font-size:11px;color:var(--grn);min-height:14px"></div></div>
       <button onclick="coletaNext()" id="coleta-next"
         style="background:var(--card);border:1px solid var(--bord);color:var(--txt);
                font-size:11px;padding:5px 10px;border-radius:4px;cursor:pointer">Próxima ▶</button>
@@ -9494,7 +9666,7 @@ function snapshot(){
   }catch(e){}
   try{
     var p=JSON.parse(localStorage.getItem('agrolayout-last-project')||'null');
-    if(p) return p;
+    if(p) return window.eqCompletar ? window.eqCompletar(p) : p;
   }catch(e){}
   return {e1:[], exps:[], vars:(window.vars||[]), coleta:{}};
 }
@@ -9508,8 +9680,8 @@ function resumo(proj){
 function syncNow(){
   if(!curId || _suspend) return Promise.resolve();
   clearTimeout(_syncT); _syncT=null;
-  var proj=snapshot();
-  return KV.get('mapas', curId).then(function(rec){
+  var idMapa=curId, proj=null;
+  return (window.eqPronto ? window.eqPronto() : Promise.resolve()).then(function(){ if(curId!==idMapa) return Promise.reject(new Error('mapa trocado')); proj=snapshot(); return KV.get('mapas', curId); }).then(function(rec){
     rec = rec || {id:curId, nome:curNome||safraSugerida(), criado:new Date().toISOString()};
     rec.proj=proj; rec.atualizado=new Date().toISOString();
     var r=resumo(proj); rec.nExps=r.nExps; rec.nAreas=r.nAreas; rec.culturas=r.culturas;
@@ -11022,10 +11194,10 @@ function disp(){
   return d;
 }
 function autorAtual(){ return meuNome() || (EQ&&EQ.coord&&EQ.coord.nome) || 'sem nome'; }
-function salvar(){ try{ window.autoSaveLastProject(); }catch(e){ console.warn('eq salvar', e); } try{ if(isColab() && pendentes() && typeof agendarAuto==='function') agendarAuto(20000); }catch(e){} }
+function salvar(){ try{ window.autoSaveLastProject(); }catch(e){ console.warn('eq salvar', e); } try{ arquivar(); }catch(e){} try{ if(isColab() && pendentes() && typeof agendarAuto==='function') agendarAuto(20000); }catch(e){} }
 function varDe(k){
   if(k==='_obs') return {id:'_obs', name:'Observações', unit:'', tipo:'txt'};
-  return (window.vars||[]).find(function(v){ return String(v.id)===String(k); })||null;
+  return acharVar(k);
 }
 function varNome(k){ var v=varDe(k); return v ? v.name+(v.unit?' ('+v.unit+')':'') : 'variável '+k+' (removida)'; }
 function expDe(id){ try{ return getExp(Number(id)); }catch(e){ return null; } }
@@ -11174,7 +11346,13 @@ function instalarGanchosColeta(){
   if(window._eqColetaHook) return; window._eqColetaHook=true;
   var oSet=window.coletaSet, oDel=window.coletaDel;
   window.coletaSet=function(expId,b,t,varData){
-    var ant=clone(coletaGet(expId,b,t));
+    var ant=clone(coletaGet(expId,b,t)), barrou=0, quieto=true;
+    if(!_mute && isColab()) Object.keys(ant).forEach(function(k){
+      if(k==='_meta' || !rzTravado(expId,b,t,k) || rzCompleta(ant[k], varData&&varData[k], k)) return;
+      var lib=rzLib(expId,b,t,k); if(lib && !rzVazio(norm(varData&&varData[k]))) return;   // correção liberada pelo toque
+      varData[k]=ant[k]; barrou++; if(!lib) quieto=false;
+    });
+    if(barrou && !quieto) msg('🔒 Valor já salvo na planilha da equipe: só o pesquisador altera ou apaga','ty',5000);
     var r=oSet.apply(this, arguments);
     if(EQ && !_mute){
       try{ var d=coletaLoad(), k=coletaKey(expId,b,t); if(d[k]&&d[k]._meta){ d[k]._meta.autor=autorAtual(); coletaSave(d); } }catch(e){}
@@ -11184,6 +11362,7 @@ function instalarGanchosColeta(){
   };
   window.coletaDel=function(expId,b,t){
     var ant=clone(coletaGet(expId,b,t));
+    if(!_mute && Object.keys(ant).some(function(k){ return k!=='_meta' && rzTravado(expId,b,t,k); })){ msg('🔒 Dados já salvos na planilha da equipe: só o pesquisador apaga','ty',5000); return; }
     var r=oDel.apply(this, arguments);
     if(EQ && !_mute) registrarDiff(expId,b,t,ant,{});
     return r;
@@ -11191,7 +11370,71 @@ function instalarGanchosColeta(){
 }
 
 /* ───────────── integração com o arquivo do projeto ───────────── */
-window.eqExtras=function(){ return {equipe: clone(EQ), manejo: clone(MAN)}; };
+/* (v69) O histórico longo da equipe fica no banco interno do navegador (IndexedDB), não na memória pequena (localStorage, uns 5 MB).
+   Em uso, EQ tem tudo. No "último projeto" vai só o recente, mais histFora = quantos estão no banco.
+   Nunca sai de lá o que ainda não foi enviado, nem o que ainda não foi gravado no banco. */
+var H_FICA=300, _arq={}, _hPronto=Promise.resolve(), _hGrav=null, _hdb=null;
+function hdb(){
+  return _hdb || (_hdb=new Promise(function(res, rej){
+    var r; try{ r=indexedDB.open('agrolayout-hist', 1); }catch(e){ return rej(e); }
+    r.onupgradeneeded=function(){ r.result.createObjectStore('h',{keyPath:'c'}).createIndex('q','q'); };
+    r.onsuccess=function(){ res(r.result); }; r.onerror=function(){ rej(r.error); }; r.onblocked=function(){ rej(new Error('banco ocupado')); };
+  }).catch(function(e){ _hdb=null; throw e; }));
+}
+function hChave(eq){ return eq.id+'|'+eq.papel; }
+function hLista(eq){ return eq.papel==='colaborador' ? 'lanc' : 'registro'; }
+function hGravar(eq, L){   // resolve só depois de gravado de verdade
+  var q=hChave(eq);
+  return hdb().then(function(db){ return new Promise(function(res, rej){
+    var tx=db.transaction('h','readwrite'), st=tx.objectStore('h'); L.forEach(function(e){ st.put({c:q+'|'+e.id, q:q, e:e}); });
+    tx.oncomplete=function(){ res(); }; tx.onerror=tx.onabort=function(){ rej(tx.error||new Error('não gravou')); };
+  }); });
+}
+function hLer(eq){
+  return hdb().then(function(db){ return new Promise(function(res, rej){
+    var r=db.transaction('h','readonly').objectStore('h').index('q').getAll(hChave(eq));
+    r.onsuccess=function(){ res((r.result||[]).map(function(x){ return x.e; })); }; r.onerror=function(){ rej(r.error); };
+  }); });
+}
+function arquivar(){
+  if(!EQ || _hGrav) return;
+  var eq=EQ, k=hLista(eq), L=(eq[k]||[]).filter(function(e){ return !_arq[e.id] && (k==='registro' || e.env); });
+  if(L.length<=H_FICA) return;
+  _hGrav=hGravar(eq, L).then(function(){ _hGrav=null; if(EQ!==eq) return; L.forEach(function(e){ _arq[e.id]=1; }); salvar(); }, function(e){ _hGrav=null; console.warn('histórico', e); });
+}
+function eqLeve(){
+  if(!EQ) return null;
+  var k=hLista(EQ), t=EQ[k]||[], c={}; Object.keys(EQ).forEach(function(x){ c[x]=x===k ? t.filter(function(e){ return !_arq[e.id]; }) : EQ[x]; });
+  c.histFora=t.length-c[k].length; if(_hEspera) c.histFora=Math.max(c.histFora, _hEspera); if(!c.histFora) delete c.histFora;
+  return c;   // é só para JSON.stringify: não precisa copiar tudo
+}
+var _hEspera=0;
+/* depois de abrir um projeto: busca no banco o que ficou fora dele */
+function hCarregar(){
+  _arq={}; _hEspera=0; if(!EQ) return;
+  var eq=EQ, k=hLista(eq), falta=eq.histFora||0; delete eq.histFora;
+  if(!falta){ arquivar(); return; }
+  _hEspera=falta;
+  var juntarH=function(L, noBanco){
+    var tem={}; eq[k].forEach(function(e){ tem[e.id]=1; });
+    var n=L.filter(function(e){ if(noBanco) _arq[e.id]=1; if(tem[e.id]) return false; tem[e.id]=1; return true; });
+    if(n.length) eq[k]=n.concat(eq[k]).sort(function(a,b){ return String(a.ts||'').localeCompare(String(b.ts||'')); });
+    return n.length;
+  };
+  _hPronto=hLer(eq).catch(function(){ return []; }).then(function(L){
+    if(EQ!==eq) return; var n=juntarH(L, true);
+    if(n>=falta || !(window._agx && window._agx.KV)) return n;
+    // banco incompleto (ex.: backup restaurado em outro aparelho): completa com a cópia guardada no mapa
+    return window._agx.KV.all('mapas').then(function(a){ if(EQ!==eq) return n; a.forEach(function(m){ var q=m.proj && m.proj.equipe; if(q && q.id===eq.id && q.papel===eq.papel) n+=juntarH(q[k]||[], false); }); return n; });
+  }).then(function(n){ if(EQ!==eq) return; _hEspera=0; if(n<falta) console.warn('histórico: faltaram '+(falta-n)); updUI(); arquivar(); }).catch(function(e){ _hEspera=0; console.warn('histórico', e); });
+}
+window.eqPronto=function(){ return _hPronto; };
+/* projeto lido do "último projeto" → completo (para o mapa, o arquivo e o Drive) */
+window.eqCompletar=function(p){
+  if(p && p.equipe && EQ && !_hEspera && p.equipe.id===EQ.id && p.equipe.papel===EQ.papel){ p.equipe[hLista(EQ)]=clone(EQ[hLista(EQ)]); delete p.equipe.histFora; }
+  return p;
+};
+window.eqExtras=function(leve){ return leve ? {equipe: eqLeve(), manejo: MAN} : {equipe: clone(EQ), manejo: clone(MAN)}; };
 window.eqAplicar=function(proj){
   if(!proj) return;
   // estados parciais (ex.: desfazer) não trazem coleta/equipe: mantém o que está aberto
@@ -11202,6 +11445,7 @@ window.eqAplicar=function(proj){
     EQ.lanc=EQ.lanc||[]; EQ.envios=EQ.envios||[]; EQ.coord=EQ.coord||{nome:''};
   }
   MAN = Array.isArray(proj.manejo) ? clone(proj.manejo) : [];
+  hCarregar();
   aplicarModo();
 };
 /* 📂 Carregar: reconhece pacote de equipe e arquivo de contribuição */
@@ -11306,7 +11550,9 @@ function updUI(){
     var dc=driveColab(), on=navigator.onLine, tv=tokVivo(), sp=false; try{ sp=!dc && window.gdColabSemPasta && window.gdColabSemPasta(); }catch(e){}
     var est=!n2 ? ' · tudo enviado' : (sp ? ' · '+n2+' a enviar: falta liberar a pasta do Drive' : !dc ? ' · '+n2+' lançamento(s) a enviar' : (!on ? ' · '+n2+' guardado(s) no celular: vão sozinhos com internet' : (tv ? (_envAuto ? ' · enviando '+n2+'…' : ' · '+n2+' a enviar: vai sozinho') : ' · '+n2+' a enviar: falta entrar no Google')));
     t.textContent='🔒 Colaborador · '+(EQ.nome||'ensaio')+' · '+(meuNome()||'defina seu nome')+est;
-    var bb=$('eq-banner-btn'); if(bb) bb.textContent=!n2?'📤 Enviar':sp?'📂 Liberar pasta e enviar ('+n2+')':((dc && on && !tv)?'🔑 Entrar e enviar ('+n2+')':'📤 Enviar ('+n2+')');
+    var bb=$('eq-banner-btn'); if(bb) var rz=false; try{ rz=!!(window.gdTemRaiz && window.gdTemRaiz()); }catch(e){}
+    if(bb) bb.style.display=(rz && !sp && (!n2 || (on && tv))) ? 'none' : '';   // planilha única: sem botão quando não precisa
+    if(bb) bb.textContent=!n2?'📤 Enviar':sp?'📂 Liberar pasta e enviar ('+n2+')':((dc && on && !tv)?'🔑 Entrar e enviar ('+n2+')':'📤 Enviar ('+n2+')');
   }
 }
 
@@ -11353,7 +11599,7 @@ function compartilharArquivo(nome, blob, titulo){
   return Promise.resolve('baixado');
 }
 function salvarXLSX(wb, nome){
-  var out=XLSX.write(wb, {bookType:'xlsx', type:'array'});
+  var out=XLSX.write(wb, {bookType:'xlsx', type:'array', compression:true});
   baixar(nome, new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
 }
 function escolherArquivos(accept, multiplo){
@@ -11499,6 +11745,7 @@ function projetoAtual(){
   salvar();
   var p=null; try{ p=JSON.parse(localStorage.getItem('agrolayout-last-project')||'null'); }catch(e){}
   if(!p) p={e1:[], exps:[], vars:window.vars||[]};
+  window.eqCompletar(p);
   p.coleta=coletaLoad(); p.manejo=clone(MAN);
   return p;
 }
@@ -11604,7 +11851,7 @@ function abrirPacote(pkg){
     if(anterior && anterior.equipe){
       var ea=anterior.equipe;
       if((ea.pv||0) > novo.equipe.pv && !confirm('Este pacote (v'+novo.equipe.pv+') é mais antigo que o que você já tem (v'+ea.pv+'). Abrir mesmo assim?')) return;
-      novo.equipe.lanc=ea.lanc||[]; novo.equipe.envios=ea.envios||[];
+      novo.equipe.lanc=ea.lanc||[]; novo.equipe.envios=ea.envios||[]; if(ea.histFora) novo.equipe.histFora=ea.histFora;
       // reaplica o que ainda não foi enviado por cima dos dados novos do pesquisador
       novo.coleta=novo.coleta||{}; novo.manejo=novo.manejo||[];
       novo.equipe.lanc.filter(function(e){ return !e.env; }).forEach(function(e){
@@ -11660,7 +11907,15 @@ document.addEventListener('visibilitychange', function(){ if(document.visibility
 setInterval(function(){ if(isColab() && pendentes()) autoEnviar(); else updUI(); }, 120000);
 setTimeout(function(){ agendarAuto(6000); try{ if(isColab() && driveColab() && window.gdPrepLogin) window.gdPrepLogin(); }catch(e){} }, 1500);
 
+/* (v63) um envio de cada vez: toque duplo, ou toque durante o envio automático, gravava dois arquivos iguais */
+var _enviando=null;
 function enviarContribuicao(tudo, auto){
+  if(_enviando){ if(!auto) msg('Já está enviando, aguarde…', null, 3000); return _enviando; }
+  var p=enviarContribuicao1(tudo, auto), fim=function(){ if(_enviando===p) _enviando=null; };
+  _enviando=p; p.then(fim, fim);
+  return p;
+}
+function enviarContribuicao1(tudo, auto){
   if(!isColab()){ if(!auto) msg('Abra o pacote do pesquisador primeiro','ty'); return Promise.resolve(); }
   if(!meuNome()){ if(!auto){ abrirEquipe(); msg('Digite e salve seu nome antes de enviar','ty'); } return Promise.resolve(); }
   var lista=EQ.lanc.filter(function(e){ return tudo || !e.env; });
@@ -11670,7 +11925,7 @@ function enviarContribuicao(tudo, auto){
     if(!navigator.onLine){ msg('📴 Sem internet: '+lista.length+' lançamento(s) ficam guardados no celular. Com internet, toque de novo em 📤 Enviar','ty',7000); return Promise.resolve(); }
     msg('Falta liberar a sua pasta de coletas no Drive: toque nela e em "Selecionar"', null, 6000);
     return window.gdLiberar().then(function(ok){
-      if(ok && driveColab()) return enviarContribuicao(tudo, false);
+      if(ok && driveColab()) return enviarContribuicao1(tudo, false);
       msg('Nada foi enviado: a pasta de coletas não foi liberada','ty',6000);
     });
   }
@@ -11678,8 +11933,16 @@ function enviarContribuicao(tudo, auto){
     if(!navigator.onLine){ msg('📴 Sem internet: '+lista.length+' lançamento(s) ficam guardados no celular e vão sozinhos para o Drive quando pegar internet','ty',7000); return Promise.resolve(); }
     if(!tokVivo() && window.gdEntrar){
       // o login do Google precisa nascer do toque: abre já, antes de qualquer espera
-      return window.gdEntrar().then(function(){ return enviarContribuicao(tudo, false); }, function(e){ msg('Nada foi enviado: '+e.message,'ty',6000); });
+      return window.gdEntrar().then(function(){ return enviarContribuicao1(tudo, false); }, function(e){ msg('Nada foi enviado: '+e.message,'ty',6000); });
     }
+  }
+  if(typeof window.gdTemRaiz==='function' && window.gdTemRaiz()){   // (v64) planilha única da equipe
+    if(!driveColab()) return Promise.resolve();
+    return window.gdSincronizar().then(function(r){
+      if($('eq-modal') && $('eq-modal').classList.contains('on')) abrirEquipe();
+      if(r && r.env) msg('☁️ '+r.env+' lançamento(s) gravado(s) na planilha da equipe', 'ok', 5000);
+      else if(!auto && pendentes()) msg('Ainda há '+pendentes()+' lançamento(s) por gravar: feche a parcela e toque de novo','ty',5000);
+    }).catch(function(e){ console.warn('planilha da equipe', e); msg('Não gravou na planilha da equipe ('+e.message+'). Os dados continuam neste aparelho.','tr',8000); });
   }
   var envId=uid('s');
   var idsFoto=lista.filter(function(e){ return e.tipo==='foto' && e.acao==='add'; }).map(function(e){ return e.fotoId; });
@@ -11699,7 +11962,7 @@ function enviarContribuicao(tudo, auto){
         EQ.envios.push({id:envId, ts:agora(), n:lista.length, arquivo:nome, como:'drive-auto'});
         salvar(); updUI();
         if($('eq-modal') && $('eq-modal').classList.contains('on')) abrirEquipe();
-        msg('☁️ '+lista.length+' lançamento(s) enviado(s) sozinho(s) para o Drive','ok',4000);
+        msg('☁️ '+lista.length+' lançamento(s) enviado(s) sozinho(s) para o Drive do pesquisador','ok',4000);
       }).catch(function(e){ console.warn('envio automático', e); });
     }
     var porLink=(!vaiDrive && !Object.keys(fs).length) ? linkDe('coleta', out).then(function(lk){
@@ -11712,7 +11975,7 @@ function enviarContribuicao(tudo, auto){
       EQ.envios.push({id:envId, ts:agora(), n:lista.length, arquivo:nome, como:st});
       salvar(); updUI();
       if($('eq-modal') && $('eq-modal').classList.contains('on')) abrirEquipe();
-      msg(st==='drive' ? '☁️ '+lista.length+' lançamento(s) gravado(s) na pasta da equipe no Drive' : st==='copiado' ? '✓ Link copiado: cole no WhatsApp do pesquisador' : st==='baixado' ? '✓ Arquivo salvo: '+nome+' — mande-o ao pesquisador (WhatsApp, e-mail, Drive)' : '✓ '+lista.length+' lançamento(s) enviado(s)', null, 6000);
+      msg(st==='drive' ? '☁️ '+lista.length+' lançamento(s) gravado(s) no Drive do pesquisador (Coletas da equipe). Ele vê no mapa depois de tocar em "Receber coletas do Drive"' : st==='copiado' ? '✓ Link copiado: cole no WhatsApp do pesquisador' : st==='baixado' ? '✓ Arquivo salvo: '+nome+' — mande-o ao pesquisador (WhatsApp, e-mail, Drive)' : '✓ '+lista.length+' lançamento(s) enviado(s)', null, 6000);
     });
   }).catch(function(e){ msg('Erro ao preparar o envio: '+e.message,'tr'); });
 }
@@ -11724,20 +11987,20 @@ function receberObjs(arr){
     msg(EQ ? 'Só o pesquisador recebe contribuições' : 'Ative a equipe neste projeto (👥) antes de receber contribuições','ty',5000);
     return;
   }
-  var erros=[], entradas=[], fotos={}, autores={}, arquivos=[];
+  var erros=[], entradas=[], fotos={}, autores={}, arquivos=[], doDrive=[];
   arr.forEach(function(r){
     if(r.erro){ erros.push(r.nome+': '+r.erro); return; }
     var o=r.obj;
     if(!o || o.formato!=='agrolayout-contribuicao'){ erros.push(r.nome+': não é um arquivo de contribuição'); return; }
     if(!o.equipe || o.equipe.id!==EQ.id){ erros.push(r.nome+': é de outra equipe ('+((o.equipe&&o.equipe.nome)||'?')+')'); return; }
-    arquivos.push(r.nome); if(o.autor) autores[o.autor]=1;
+    arquivos.push(r.nome); if(r._id) doDrive.push(r._id); if(o.autor) autores[o.autor]=1;
     (o.lanc||[]).forEach(function(e){ if(!EQ.recebidos[e.id] && !entradas.some(function(x){ return x.id===e.id; })) entradas.push(e); });
     Object.keys(o.fotos||{}).forEach(function(id){ fotos[id]=o.fotos[id]; });
   });
   if(erros.length) msg('⚠ '+erros.join(' · '),'tr',7000);
   if(!arquivos.length) return;
   _rev=montarRevisao(entradas, fotos);
-  _rev.autores=Object.keys(autores); _rev.arquivos=arquivos;
+  _rev.autores=Object.keys(autores); _rev.arquivos=arquivos; _rev.doDrive=doDrive;
   renderRevisao();
 }
 function montarRevisao(ent, fotos){
@@ -11905,6 +12168,7 @@ function aplicarRevisao(){
   R.ids.forEach(function(id){ EQ.recebidos[id]=lote.id; });
   EQ.lotes.push(lote);
   salvar();
+  try{ if(window.gdMarcarRecebidos) window.gdMarcarRecebidos(R.doDrive); }catch(e){}
   Promise.all(prom).catch(function(e){ msg('Algumas fotos não foram salvas: '+e.message,'tr'); });
   (window.exps||[]).forEach(function(e){ try{ drawExp(e); }catch(x){} });
   try{ renderExpPanel(); }catch(e){}
@@ -11987,6 +12251,219 @@ function histParcelaHTML(expId,b,t){
         (e.tipo==='recusa'?' (recusado)':'')+(isColab()?(e.env?' ✓ enviado':' · a enviar'):'');
     }).join('<br>')+'</div></details>';
 }
+/* ───────────── (v64) planilha raiz: um .xlsx por experimento no Drive, usado por toda a equipe ─────────────
+   Aba "Registro": cada lançamento é uma linha, com autor e hora, e nunca é apagado. É ela que o app lê e junta.
+   Aba "Dados": o caderno (uma linha por parcela), refeito a partir do Registro: vale o lançamento mais recente. */
+function rzChave(e){ return e.b+'|'+e.t+'|'+e.k; }
+function rzQuando(e){ return String(e.quando||e.ts||''); }
+/* Regra de resguarda: o primeiro valor salvo vale. Colaborador só preenche o que está vazio (ou completa subamostras);
+   (v67) quem lançou pode corrigir o próprio valor, no mesmo aparelho; mudar valor de outro, ou apagar, só o pesquisador (x.c). A ordem é a de chegada à planilha (x.sv). */
+function rzVazio(v){ return v==null || v==='' || (Array.isArray(v) && !v.some(function(x){ return x!=null && x!==''; })); }
+function rzCompleta(v, n, k){
+  v=norm(v); n=norm(n); if(rzVazio(v)) return true; if(rzVazio(n)) return false; if(igual(v,n)) return true;
+  if(k==='_obs') return String(n).indexOf(String(v))===0;
+  return Array.isArray(v) && Array.isArray(n) && v.every(function(x,i){ return x==null || x==='' || String(x)===String(n[i]); });
+}
+function rzEfetivo(ents){
+  var u={}, conf={}, ord=function(e){ return String(e.sv||e.quando||e.ts||''); };
+  ents.filter(function(e){ return e.tipo==='coleta'; }).sort(function(a,b){ return ord(a).localeCompare(ord(b)) || rzQuando(a).localeCompare(rzQuando(b)) || String(a.id).localeCompare(String(b.id)); }).forEach(function(e){
+    var k=rzChave(e), p=u[k];
+    if(!p || e.c){ u[k]=e; delete conf[k]; return; }
+    if(rzCompleta(p.novo, e.novo, e.k)){ if(!igual(p.novo,e.novo)) u[k]=e; return; }
+    if(!rzVazio(e.novo) && !p.c && p.disp && p.disp===e.disp){   // correção do próprio lançamento
+      u[k]=e; if(conf[k]){ if(igual(conf[k][1].novo,e.novo)) delete conf[k]; else conf[k][0]=e; } return;
+    }
+    if(!rzVazio(e.novo)) conf[k]=[p,e];      // tentativa sobre valor já salvo: não entra, fica para o pesquisador conferir
+  });
+  return {u:u, conf:conf};
+}
+/* manejo e foto: remoção só vale se for do pesquisador, ou se saiu junto com o próprio lançamento */
+function rzFora(ents, tipo, idDe){
+  var add={}, f={}; ents.forEach(function(x){ if(x.tipo===tipo&&x.acao==='add') add[idDe(x)]=x; });
+  ents.forEach(function(x){ if(x.tipo===tipo&&x.acao==='del'){ var a=add[idDe(x)]; if(x.c || (a && a.sv && a.sv===x.sv)) f[idDe(x)]=1; } });
+  return f;
+}
+/* colaborador na planilha única: este valor já está salvo? */
+function rzTravado(expId,b,t,k){
+  if(!isColab() || !(window.gdTemRaiz && window.gdTemRaiz())) return false;
+  if(rzVazio(norm(coletaGet(expId,b,t)[k]))) return false;
+  return !EQ.lanc.some(function(e){ return e.tipo==='coleta' && !e.env && e.expId===expId && e.b===b && e.t===t && String(e.k)===String(k); });
+}
+/* o valor que está valendo foi lançado neste aparelho? */
+function rzMeu(expId,b,t,k){
+  var v=norm(coletaGet(expId,b,t)[k]), ult=null;
+  EQ.lanc.forEach(function(e){ if(e.tipo==='coleta' && e.expId===expId && e.b===b && e.t===t && String(e.k)===String(k) && !rzVazio(e.novo)) ult=e; });
+  return !!(ult && igual(norm(ult.novo),v));
+}
+var _rzLib={}; window.rzFechar=function(){ _rzLib={}; };
+function rzLib(expId,b,t,k){ return !!_rzLib[expId+'|'+b+'|'+t+'|'+k]; }
+/* toque num valor já salvo: o próprio pode ser corrigido, depois de confirmar */
+window.rzPedir=function(k){
+  var C=window._coletaAtual; if(!C || !rzTravado(C.expId,C.bloco,C.trat,k) || rzLib(C.expId,C.bloco,C.trat,k)) return true;
+  if(!rzMeu(C.expId,C.bloco,C.trat,k)){ msg('🔒 Valor lançado por outra pessoa ou corrigido pelo pesquisador: só ele altera','ty',5000); return false; }
+  if(!confirm('Alterar "'+varNome(k)+'" desta parcela?\n\nValor salvo: '+fmtVal(coletaGet(C.expId,C.bloco,C.trat)[k],k)+'. Ele fica guardado no histórico.')) return false;
+  _rzLib[C.expId+'|'+C.bloco+'|'+C.trat+'|'+k]=1;
+  document.querySelectorAll('#coleta-form [data-var="'+k+'"]').forEach(function(i){
+    i.readOnly=false; i.style.opacity=''; i.style.borderStyle=''; i.title=''; var nt=i.parentNode.querySelector('.cv-notas'); if(nt) nt.classList.remove('trav');
+  });
+  return true;
+};
+document.addEventListener('click', function(ev){
+  var i=ev.target; if(!i.closest || !i.closest('#coleta-form') || !i.hasAttribute('data-var') || !i.readOnly || i.getAttribute('data-var')==='_obs') return;
+  ev.preventDefault(); if(window.rzPedir(i.getAttribute('data-var'))){ i.focus(); try{ i.select(); }catch(e){} }
+});
+function rzTravarTela(C){
+  var f=$('coleta-form'); if(!f || !C) return; var n=0;
+  f.querySelectorAll('[data-var]').forEach(function(i){
+    var k=i.getAttribute('data-var'); if(!i.value || k==='_obs' || !rzTravado(C.expId,C.bloco,C.trat,k) || rzLib(C.expId,C.bloco,C.trat,k)) return;
+    i.readOnly=true; var nt=i.parentNode.querySelector('.cv-notas'); if(nt) nt.classList.add('trav'); i.style.opacity='.65'; i.style.borderStyle='dashed'; i.title='Salvo: toque para alterar'; n++;
+  });
+  if(n){ var d=document.createElement('div'); d.className='agx-note'; d.id='rz-trava'; d.style.margin='0 0 10px'; d.textContent='🔒 Já salvo na planilha da equipe. Para corrigir um valor seu, toque nele. O de outra pessoa, só o pesquisador altera.'; f.insertBefore(d, f.firstChild); }
+}
+/* o que este aparelho tem para pôr na planilha raiz */
+function rzMeus(expId, nomeF, fotoOk, criando){
+  if(!EQ) return Promise.resolve([]);
+  var L=(isColab()?EQ.lanc:EQ.registro.filter(function(e){ return e.lote!=='planilha'; })).filter(function(e){
+    return Number(e.expId)===Number(expId) && (e.tipo==='coleta'||e.tipo==='manejo'||e.tipo==='foto') && !(e.tipo==='coleta' && !e.env && rzAberta(expId,e)); }).map(clone);   // o que está sendo digitado só sobe ao sair da parcela
+  if(isCoord()){
+    var ef=rzEfetivo(L).u, data=coletaLoad(), pre=expId+'_B';
+    Object.keys(data).forEach(function(pk){
+      if(pk.indexOf(pre)!==0) return;
+      var m=pk.match(/_B(\d+)_T(\d+)$/); if(!m || rzAberta(expId,{b:+m[1],t:+m[2]})) return;
+      Object.keys(data[pk]).forEach(function(k){
+        if(k==='_meta') return;
+        var v=norm(data[pk][k]), x=ef[m[1]+'|'+m[2]+'|'+k], mt=data[pk]._meta||{};
+        if(v==null || (x && (!criando || igual(x.novo,v)))) return;
+        L.push({id:'b_'+expId+'_'+m[1]+'_'+m[2]+'_'+k, base:!x, tipo:'coleta', ts:x?agora():(mt.ts||EQ.criado), autor:mt.autor||autorAtual(), expId:Number(expId), b:+m[1], t:+m[2], k:String(k), ant:null, novo:v});
+      });
+    });
+    if(criando) MAN.forEach(function(r){ if(Number(r.expId)===Number(expId) && !L.some(function(e){ return e.tipo==='manejo' && e.rec && e.rec.id===r.id; })) L.push({id:'m_'+r.id, tipo:'manejo', acao:'add', ts:r.ts||agora(), autor:r.autor||autorAtual(), expId:Number(expId), rec:clone(r)}); });
+  }
+  return Promise.all(L.map(function(e){
+    if(e.tipo!=='foto' || e.acao!=='add') return e;
+    var u=fotoOk(e.fotoId); if(!u) return null;      // só entra depois que a imagem está no Drive
+    return FOTOS.meta(e.fotoId).then(function(m){ if(!m) return null; e.arq=(u&&u.n)||nomeF(m); e.link=(u&&u.l)||''; e.leg=m.leg||''; return e; }).catch(function(){ return null; });
+  })).then(function(a){ return a.filter(Boolean).map(function(e){ delete e.env; delete e.pv; delete e.lote; delete e.por; if(isCoord()) e.c=1; return e; }); });
+}
+function rzNum(x){ var n=(typeof numBR==='function')?numBR(x):parseFloat(String(x).replace(',','.')); return (/^\s*-?[\d.,]+\s*$/.test(String(x)) && !isNaN(n)) ? n : x; }
+function rzValor(v, vr){
+  v=norm(v); if(v==null) return '';
+  if(Array.isArray(v)){ var ns=v.map(rzNum).filter(function(x){ return typeof x==='number'; }); return ns.length ? Math.round(ns.reduce(function(a,b){ return a+b; },0)/ns.length*1000)/1000 : ''; }
+  return (vr&&vr.tipo==='data') ? brData(v) : rzNum(v);
+}
+function rzMontar(expId, ents){
+  var e=expDe(expId), ef=rzEfetivo(ents), vs=[], ini={}; ents.forEach(function(x){ if(x.tipo==='coleta'&&x.novo!=null){ var q=rzQuando(x); if(!ini[x.k]||q<ini[x.k]) ini[x.k]=q; } });
+  try{ vs=varsDoExp(e, Object.keys(ini)); }catch(x){}
+  var rot=function(v){ var n=v.name; if(!v.leit && ini[v.id] && vs.some(function(w){ return w._b===v; })) n+=' · 1ª leitura '+new Date(ini[v.id]).toLocaleDateString('pt-BR'); return n+(v.unit?' ('+v.unit+')':''); };
+  var trat=function(t){ return (e&&t&&e.tratNames&&e.tratNames[t-1])||(t?'T'+t:''); };
+  var dh=function(ts){ var d=new Date(ts); return isNaN(d)?['','']:[d.toLocaleDateString('pt-BR'), d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})]; };
+  var fora=rzFora(ents,'foto',function(x){ return x.fotoId; });
+  var fotos=ents.filter(function(x){ return x.tipo==='foto'&&x.acao==='add'&&!fora[x.fotoId]; });
+  var L=[];
+  ((e&&e.allocs)||[]).forEach(function(al, bi){ (al||[]).forEach(function(tz, pos){
+    if(tz==null||tz<0) return; var b=bi+1, t=tz+1, quem={}, ult='';
+    var vals=vs.map(function(v){ var x=ef.u[b+'|'+t+'|'+v.id]; if(!x||x.novo==null) return ''; quem[x.autor||'']=1; if(rzQuando(x)>ult) ult=rzQuando(x); return rzValor(x.novo, v); });
+    var cf=vs.filter(function(v){ return ef.conf[b+'|'+t+'|'+v.id]; }).map(function(v){ var c=ef.conf[b+'|'+t+'|'+v.id]; return v.name+': '+c[0].autor+' '+rzValor(c[0].novo,v)+' × '+c[1].autor+' '+rzValor(c[1].novo,v); });
+    var u=ult?dh(ult):['',''];
+    L.push({b:b, p:numParcela(expId,b,t), i:pos, r:[numParcela(expId,b,t), b, t, trat(t)].concat(vals, [Object.keys(quem).join(', '), (u[0]+' '+u[1]).trim(), fotos.filter(function(f){ return f.b===b&&f.t===t; }).length||'', cf.join('; ')])});
+  }); });
+  L.sort(function(a,b){ return (a.b-b.b) || ((Number(a.p)||0)-(Number(b.p)||0)) || (a.i-b.i); });
+  var wb=XLSX.utils.book_new(), W=function(ws, a){ ws['!cols']=a.map(function(w){ return {wch:w}; }); return ws; };
+  XLSX.utils.book_append_sheet(wb, W(XLSX.utils.aoa_to_sheet([['Parcela','Bloco','Trat. nº','Tratamento'].concat(vs.map(rot), ['Quem avaliou','Último lançamento','Nº de fotos','Conferir'])].concat(L.map(function(x){ return x.r; }))),
+    [8,6,8,26].concat(vs.map(function(){ return 14; }),[22,17,10,40])), 'Dados');
+  var F=fotos.map(function(f){ var q=dh(f.ts); return [f.b&&f.t?numParcela(expId,f.b,f.t):'', f.b||'', trat(f.t), f.leg||'', q[0], q[1], f.autor||'', f.arq||'']; });
+  var wf=XLSX.utils.aoa_to_sheet([['Parcela','Bloco','Tratamento','Avaliação','Data','Hora','Quem','Arquivo da foto']].concat(F));
+  fotos.forEach(function(f,i){ if(f.link){ var c=wf['H'+(i+2)]; if(c) c.l={Target:f.link}; } });
+  XLSX.utils.book_append_sheet(wb, W(wf,[8,6,26,20,11,7,16,70]), 'Fotos');
+  var G=ents.slice().sort(function(a,b){ return rzQuando(a).localeCompare(rzQuando(b)); }).map(function(x){
+    var q=dh(rzQuando(x)), vr=x.k!=null?varDe(x.k):null;
+    return [q[0], q[1], x.autor||'', x.b&&x.t?numParcela(expId,x.b,x.t):'', x.b||'', trat(x.t), x.tipo==='coleta'?varNome(x.k):x.tipo==='foto'?'Foto '+(x.acao==='del'?'removida':x.arq||''):'Manejo '+((x.rec&&x.rec.op)||''),
+      x.tipo==='coleta'?rzValor(x.ant,vr):'', x.tipo==='coleta'?rzValor(x.novo,vr):'', JSON.stringify(x)];
+  });
+  XLSX.utils.book_append_sheet(wb, W(XLSX.utils.aoa_to_sheet([['Data','Hora','Quem','Parcela','Bloco','Tratamento','O quê','Antes','Valor','uso do app (não alterar)']].concat(G)),[11,7,16,8,6,26,34,10,10,24]), 'Registro');
+  return new Blob([XLSX.write(wb, {bookType:'xlsx', type:'array', compression:true})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function rzLer(buf){
+  var wb=XLSX.read(buf, {type:'array'}), ws=wb.Sheets.Registro;
+  if(!ws) throw new Error('a planilha da equipe foi alterada por fora: falta a aba "Registro"');
+  var A=XLSX.utils.sheet_to_json(ws, {header:1}), out=[], ruim=0;
+  A.slice(1).forEach(function(r){ var t=(r||[]).filter(function(c){ return typeof c==='string' && c.charAt(0)==='{'; })[0]; if(!t){ if((r||[]).length) ruim++; return; } try{ out.push(JSON.parse(t)); }catch(x){ ruim++; } });
+  if(ruim) throw new Error('a aba "Registro" da planilha da equipe foi alterada por fora ('+ruim+' linha(s)). Restaure a versão anterior no Drive');
+  return out;
+}
+function rzAberta(expId, x){ var C=window._coletaAtual; return !!(C && Number(C.expId)===Number(expId) && C.bloco===x.b && C.trat===x.t); }
+function rzOcupado(){ var m=$('coleta-modal'); return !!(m && m.offsetParent!==null || m && getComputedStyle(m).display!=='none' && getComputedStyle(m).visibility!=='hidden' && m.getBoundingClientRect().height>0); }
+/* traz para este aparelho o que os outros lançaram */
+function rzAplicar(expId, ents){
+  var ef=rzEfetivo(ents), data=coletaLoad(), n=0, rec=0, falta=false, quem={};
+  Object.keys(ef.u).forEach(function(k){
+    var x=ef.u[k], at=norm((data[coletaKey(expId,x.b,x.t)]||{})[x.k]); if(igual(at,norm(x.novo))) return;
+    if(rzAberta(expId,x)){ falta=true; return; }
+    if(isColab() && !rzVazio(at) && !x.c && x.disp!==disp()) rec++;
+    gravarValor(data, Number(expId), x.b, x.t, x.k, x.novo, x.autor, rzQuando(x)); n++; quem[x.autor||'?']=1;
+    if(isCoord()) EQ.registro.push({id:uid('e'), tipo:'coleta', ts:agora(), autor:x.autor, por:'planilha da equipe', lote:'planilha', expId:Number(expId), b:x.b, t:x.t, k:String(x.k), ant:at, novo:clone(x.novo), quando:rzQuando(x), gps:x.gps||null, origem:x.id});
+  });
+  var morto=rzFora(ents.filter(function(x){ return x.rec; }),'manejo',function(x){ return x.rec.id; });
+  ents.forEach(function(x){ if(x.tipo==='manejo'&&x.acao==='add'&&x.rec&&!morto[x.rec.id]&&!MAN.some(function(m){ return m.id===x.rec.id; })){ MAN.push(clone(x.rec)); n++; quem[x.autor||'?']=1; } });
+  var a0=MAN.length; MAN=MAN.filter(function(m){ return !morto[m.id]; }); n+=a0-MAN.length;
+  if(n){
+    _mute=true; try{ coletaSave(data); } finally { _mute=false; }
+    salvar(); try{ drawExp(expDe(expId)); }catch(x){} try{ renderExpPanel(); }catch(x){}
+  }
+  if(rec) msg('🔒 '+rec+' valor(es) seu(s) não entraram: a parcela já tinha dado salvo. O pesquisador vê a diferença na coluna "Conferir"','ty',9000);
+  return {n:n, falta:falta, quem:Object.keys(quem), conf:Object.keys(ef.conf).length};
+}
+/* marca como enviado só o que não mudou enquanto a planilha era gravada */
+function rzMarcar(ents){
+  if(!isColab()) return 0;
+  var ok={}, n=0, id=uid('s'); ents.forEach(function(e){ ok[e.id]=e.ts; });
+  EQ.lanc.forEach(function(e){ if(!e.env && ok[e.id]===e.ts){ e.env=id; n++; } });
+  if(n){ EQ.envios.push({id:id, ts:agora(), n:n, arquivo:'planilha da equipe', como:'planilha'}); salvar(); updUI(); }
+  return n;
+}
+/* (v63) número da estaca (parcela) no campo, quando o croqui veio do Guia */
+function numParcela(expId,b,t){
+  try{ var e=expDe(expId), pos=e.allocs[b-1].indexOf(t-1), n=pos>=0 && e.guia && e.guia.estacas && e.guia.estacas[b-1] && e.guia.estacas[b-1][pos]; return n==null||n===false?'':n; }catch(x){ return ''; }
+}
+/* (v63) planilha das leituras lançadas neste aparelho, uma por experimento: o último valor de cada parcela e variável,
+   com dia, hora, quem lançou e o nome do arquivo da foto. nomeF(meta) dá o nome do .jpg. */
+function planilhasLanc(nomeF){
+  if(!isColab() || typeof XLSX==='undefined') return Promise.resolve([]);
+  var fora={}, fe=[];
+  EQ.lanc.forEach(function(e){ if(e.tipo==='foto'){ if(e.acao==='del') fora[e.fotoId]=1; else fe.push(e); } });
+  return Promise.all(fe.filter(function(e){ return !fora[e.fotoId]; }).map(function(e){ return FOTOS.meta(e.fotoId).catch(function(){ return null; }); })).then(function(ms){
+    ms=ms.filter(Boolean);
+    var ult={}, porExp={}, usada={};
+    EQ.lanc.forEach(function(e){ if(e.tipo==='coleta') ult[e.expId+'|'+e.b+'|'+e.t+'|'+e.k]=e; });
+    var dh=function(ts){ var d=new Date(ts); return [d.toLocaleDateString('pt-BR'), d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})]; };
+    var num=function(x){ var n=(typeof numBR==='function')?numBR(x):parseFloat(String(x).replace(',','.')); return (/^\s*-?[\d.,]+\s*$/.test(String(x)) && !isNaN(n)) ? n : x; };
+    var linha=function(x, vnome, un, val, leit, fotos){
+      var e=expDe(x.expId), q=dh(x.ts), g=x.gps||{};
+      (porExp[x.expId]=porExp[x.expId]||[]).push([numParcela(x.expId,x.b,x.t), x.b||'', x.t||'', (e&&x.t&&e.tratNames&&e.tratNames[x.t-1])||'', vnome, val, un, leit, q[0], q[1], x.autor||'', fotos.join('; '), g.lat||'', g.lng||'']);
+    };
+    Object.keys(ult).forEach(function(key){
+      var e=ult[key], v=norm(e.novo), vr=varDe(e.k); if(v==null) return;
+      var fs=ms.filter(function(m){ return m.cob && m.expId===e.expId && m.b===e.b && m.t===e.t && String(m.cob.v)===String(e.k); });
+      fs.forEach(function(m){ usada[m.id]=1; });
+      var val, leit='';
+      if(Array.isArray(v)){
+        var ns=v.map(num).filter(function(x){ return typeof x==='number'; });
+        val=ns.length ? Math.round(ns.reduce(function(a,b){ return a+b; },0)/ns.length*1000)/1000 : ''; leit=v.filter(function(x){ return x!==''; }).join('; ');
+      } else val=(vr&&vr.tipo==='data') ? brData(v) : num(v);
+      linha(e, vr?vr.name:'variável '+e.k, (vr&&vr.unit)||'', val, leit, fs.map(nomeF));
+    });
+    ms.forEach(function(m){ if(!usada[m.id]) linha(m, 'Foto'+(m.leg?' ('+m.leg+')':''), '', '', '', [nomeF(m)]); });
+    return Object.keys(porExp).map(function(id){
+      var e=expDe(id), L=porExp[id].sort(function(a,b){ return (a[1]-b[1]) || (a[0]-b[0]) || (a[2]-b[2]) || String(a[4]).localeCompare(String(b[4])); });
+      var ws=XLSX.utils.aoa_to_sheet([['Parcela','Bloco','Trat. nº','Tratamento','Variável','Valor','Unidade','Leituras','Data','Hora','Quem lançou','Arquivo da foto','Latitude','Longitude']].concat(L));
+      ws['!cols']=[8,6,8,26,30,10,9,18,11,7,16,60,12,12].map(function(w){ return {wch:w}; });
+      var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Leituras');
+      /* o final do nome identifica o aparelho: outro celular da mesma pessoa não grava por cima */
+      return {nome:'leituras_'+slug(e?e.name:'Exp_'+id)+'_'+slug(meuNome())+'_'+String(disp()).slice(-4)+'.xlsx',
+              blob:new Blob([XLSX.write(wb, {bookType:'xlsx', type:'array', compression:true})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})};
+    });
+  });
+}
 function exportarHistoricoXLSX(){
   if(!EQ || typeof XLSX==='undefined') return;
   var rows=[['Data/hora','Tipo','Lote','Autor','Aceito por','Experimento','Bloco','Tratamento','Parcela','Variável','Antes','Depois','Lançado em','Lat','Lng','Precisão (m)']];
@@ -12037,9 +12514,9 @@ function abrirManejo(expId){
       return '<div class="agx-card"><div class="agx-nm">'+esc(brData(m.data))+' · '+esc(m.op)+(pend?'<span class="eq-tag pd">a enviar</span>':'')+'</div>'+
         '<div class="agx-sub">'+[m.prod, (m.dose?m.dose+' '+(m.un||''):''), m.alvo, m.resp?'resp.: '+m.resp:''].filter(Boolean).map(esc).join(' · ')+
         (m.obs?'<br>'+esc(m.obs):'')+'<br>lançado por '+esc(m.autor||'—')+' em '+brDH(m.ts)+'</div>'+
-        '<div class="eq-thumbs" data-mjf="'+m.id+'"></div>'+
-        '<div class="agx-row" style="margin:6px 0 0"><button class="agx-btn" data-mjcam="'+m.id+'">📷 Foto</button>'+
-        (pode?'<button class="agx-btn dan" data-mjdel="'+m.id+'">Excluir</button>':'')+'</div></div>';
+        '<div class="eq-thumbs" data-mjf="'+esc(m.id)+'"></div>'+
+        '<div class="agx-row" style="margin:6px 0 0"><button class="agx-btn" data-mjcam="'+esc(m.id)+'">📷 Foto</button>'+
+        (pode?'<button class="agx-btn dan" data-mjdel="'+esc(m.id)+'">Excluir</button>':'')+'</div></div>';
     }).join('') : '<div class="agx-note" style="margin:0">Nenhum registro ainda.</div>')+
     '<button class="agx-btn" id="mj-xlsx" style="margin-top:6px">📊 Exportar manejo (.xlsx)</button></div>';
   var bg=modal('eq-mj', '🚜 Manejo — '+esc(e.name), h);
@@ -12053,6 +12530,7 @@ function abrirManejo(expId){
   };
   bg.querySelectorAll('[data-mjdel]').forEach(function(b){ b.onclick=function(){
     var id=b.getAttribute('data-mjdel'), ix=MAN.findIndex(function(m){ return m.id===id; }); if(ix<0) return;
+    if(isColab() && window.gdTemRaiz && window.gdTemRaiz() && !EQ.lanc.some(function(e){ return e.tipo==='manejo' && !e.env && e.acao==='add' && e.rec && e.rec.id===id; })){ msg('🔒 Manejo já salvo na planilha da equipe: só o pesquisador exclui','ty',5000); return; }
     if(!confirm('Excluir este registro de manejo?')) return;
     var r=MAN[ix]; MAN.splice(ix,1); logManejo('del', r); salvar(); abrirManejo(expId); try{ renderExpPanel(); }catch(x){}
   }; });
@@ -12064,7 +12542,7 @@ function abrirManejo(expId){
   FOTOS.doProjeto().then(function(all){
     bg.querySelectorAll('[data-mjf]').forEach(function(d){
       var mid=d.getAttribute('data-mjf');
-      d.innerHTML=all.filter(function(f){ return f.manejoId===mid; }).map(function(f){ return '<img src="'+f.thumb+'" data-fv="'+f.id+'">'; }).join('');
+      d.innerHTML=all.filter(function(f){ return f.manejoId===mid; }).map(function(f){ return '<img src="'+esc(f.thumb)+'" data-fv="'+esc(f.id)+'">'; }).join('');
     });
     bg.querySelectorAll('[data-fv]').forEach(function(im){ im.onclick=function(){ verFoto(im.getAttribute('data-fv'), function(){ abrirManejo(expId); }); }; });
   }).catch(function(){});
@@ -12167,7 +12645,7 @@ function abrirGaleria(expId){
   $('eq-gal-zip').onclick=function(){ baixarFotosZip(expId); };
   FOTOS.doProjeto().then(function(all){
     var L=all.filter(function(m){ return m.expId===expId; }).sort(function(a,b){ return String(b.ts).localeCompare(String(a.ts)); });
-    $('eq-gal-l').innerHTML = L.length ? '<div class="eq-thumbs">'+L.map(function(m){ return '<img src="'+m.thumb+'" data-fv="'+m.id+'" title="'+esc((m.b?parcRot(m.expId,m.b,m.t)+' · ':'')+brDH(m.ts))+'">'; }).join('')+'</div>'
+    $('eq-gal-l').innerHTML = L.length ? '<div class="eq-thumbs">'+L.map(function(m){ return '<img src="'+esc(m.thumb)+'" data-fv="'+esc(m.id)+'" title="'+esc((m.b?parcRot(m.expId,m.b,m.t)+' · ':'')+brDH(m.ts))+'">'; }).join('')+'</div>'
       : 'Nenhuma foto ainda.';
     bg.querySelectorAll('[data-fv]').forEach(function(im){ im.onclick=function(){ verFoto(im.getAttribute('data-fv'), function(){ abrirGaleria(expId); }); }; });
   }).catch(function(err){ $('eq-gal-l').textContent='Fotos indisponíveis: '+err.message; });
@@ -12214,6 +12692,7 @@ function instalarGanchosUI(){
         var ctx={expId:C.expId, b:C.bloco, t:C.trat};
         $('eq-col-foto').onclick=function(){ escolherFoto().then(function(fs){ return anexarFotos(fs, ctx); }).then(function(){ carregarThumbsParcela(ctx); }); };
         carregarThumbsParcela(ctx);
+        rzTravarTela(C);
       }
     }catch(e){ console.warn('eq coleta', e); }
     return r;
@@ -12224,7 +12703,7 @@ function carregarThumbsParcela(ctx){
     var el=$('eq-col-th'); if(!el) return;
     var C=window._coletaAtual; if(!C || C.expId!==ctx.expId || C.bloco!==ctx.b || C.trat!==ctx.t) return;
     var L=all.filter(function(m){ return m.expId===ctx.expId && m.b===ctx.b && m.t===ctx.t; });
-    el.innerHTML=L.map(function(m){ return '<img src="'+m.thumb+'" data-fv="'+m.id+'">'; }).join('');
+    el.innerHTML=L.map(function(m){ return '<img src="'+esc(m.thumb)+'" data-fv="'+esc(m.id)+'">'; }).join('');
     el.querySelectorAll('[data-fv]').forEach(function(im){ im.onclick=function(){ verFoto(im.getAttribute('data-fv'), function(){ carregarThumbsParcela(ctx); }); }; });
   }).catch(function(){});
 }
@@ -12381,7 +12860,7 @@ window.eqAbrirGaleria=abrirGaleria;
 window._eq={estado:function(){ return EQ; }, manejo:function(){ return MAN; }, montarRevisao:montarRevisao, receberObjs:receberObjs,
   aplicarRevisao:aplicarRevisao, desfazerLote:desfazerLote, abrirPacote:abrirPacote, norm:norm, igual:igual, rev:function(){ return _rev; },
   setRevEsc:function(i,v){ _rev.itens[i].esc=v; }, gerarPacote:gerarPacote, enviar:enviarContribuicao, fotos:FOTOS,
-  salvarFotoCob:salvarFotoCob, pacoteDe:pacoteDe, linkDe:linkDe, metaPut:function(m){ return fReq('meta','readwrite',function(s){ return s.put(m); }); }};
+  salvarFotoCob:salvarFotoCob, raiz:{meus:rzMeus, montar:rzMontar, ler:rzLer, aplicar:rzAplicar, marcar:rzMarcar, ocupado:rzOcupado}, garantirCoord:garantirCoord, planilhasLanc:planilhasLanc, numParcela:numParcela, pacoteDe:pacoteDe, linkDe:linkDe, metaPut:function(m){ return fReq('meta','readwrite',function(s){ return s.put(m); }); }};
 
 /* ganchos que trocam funções globais: instalados já, antes do app restaurar o projeto */
 instalarGanchosColeta();
@@ -12618,7 +13097,7 @@ function listarEnsaios(){ return raiz().then(function(r){ return filhos(r, "mime
 /* ───────────── projeto: salvar e baixar ───────────── */
 var _salvando=null, _timer=null, _aplicando=false;
 function nomeProjeto(rec){ return 'projeto_'+slug(rec.nome)+'.json'; }
-function textoProjeto(){ try{ return localStorage.getItem('agrolayout-last-project') || '{}'; }catch(e){ return '{}'; } }
+function textoProjeto(){ try{ var t=localStorage.getItem('agrolayout-last-project') || '{}'; if(t.indexOf('"histFora"')<0) return t; return JSON.stringify(window.eqCompletar(JSON.parse(t))); }catch(e){ return '{}'; } }
 function verificarRemoto(rec){
   if(!rec.projFile) return Promise.resolve('novo');
   return info(rec.projFile).then(function(f){
@@ -12631,8 +13110,8 @@ function salvarProjeto(forcar){
   var rec=lig(); if(!rec) return Promise.resolve();
   if(_salvando){ rec.pend=true; gravar(); return _salvando; }
   rec.pend=true; gravar();
-  var txt=textoProjeto();
-  _salvando=sub(rec, 'projeto').then(function(){ return verificarRemoto(rec); }).then(function(est){
+  var txt='';
+  _salvando=(window.eqPronto ? window.eqPronto() : Promise.resolve()).then(function(){ txt=textoProjeto(); return sub(rec, 'projeto'); }).then(function(){ return verificarRemoto(rec); }).then(function(est){
     if(est==='mais-novo' && !forcar){
       rec.conflito=true; gravar();
       var e=new Error('o Drive tem uma versão mais nova deste projeto (salva em outro aparelho). Toque em ☁️ e escolha qual manter.'); e.conflito=true; throw e;
@@ -12662,6 +13141,7 @@ function tentar(forcar){
   _ciclo=(rec.pend ? salvarProjeto(!!forcar) : Promise.resolve())
     .then(function(){ return atualizarPlanilhas(rec, !!forcar); })
     .then(function(){ return enviarFotos(); })
+    .then(function(){ return raizAtual() ? window.gdSincronizar() : null; })
     .catch(function(e){ console.warn('Drive:', e.message); if(forcar) throw e; });
   var fim=function(){ _ciclo=null; mostrar(); };
   _ciclo.then(fim, fim);
@@ -12775,7 +13255,15 @@ function escolher(o){
           else if(d.action===gp.Action.CANCEL) res([]);
         });
       if(o.ids && o.ids.length){ var vi=mk(); if(vi.setFileIds) vi.setFileIds(o.ids.join(',')); b.addView(vi); }
-      else if(o.pai){ b.addView(mk().setParent(o.pai)); }
+      else if(o.pai){
+        (o.pessoas||[]).forEach(function(p){   // uma aba por pessoa, já dentro da subpasta dela
+          var v=new gp.DocsView(gp.ViewId.DOCS).setIncludeFolders(false).setMimeTypes(o.mime).setParent(p.id);
+          if(typeof v.setLabel==='function') v.setLabel(String(p.name||'').split('@')[0]+' ('+(String(p.name||'').split('@')[1]||'')+')');
+          if(typeof v.setMode==='function' && gp.DocsViewMode) v.setMode(gp.DocsViewMode.LIST);
+          b.addView(v);
+        });
+        b.addView(mk().setParent(o.pai));
+      }
       else { b.addView(mk().setOwnedByMe(false)); b.addView(mk()); }
       if(o.multi) b.enableFeature(gp.Feature.MULTISELECT_ENABLED);
       b.build().setVisible(true);
@@ -12785,10 +13273,10 @@ function escolher(o){
 
 /* ───────────── equipe ───────────── */
 /* destino no Drive de um arquivo que a equipe ia compartilhar (null = segue o caminho antigo) */
-window.gdColabDrive=function(){ var c=colabAtual(); return !!(c && c.coletas && c.coletasOk); };
+window.gdColabDrive=function(){ var c=colabAtual(); if(c && c.raiz) return raizLiberada(c); return !!(c && c.coletas && c.coletasOk); };
 window.gdTokOk=function(){ return tokOk(); };
 /* pacote veio do Drive (sabe a pasta), mas a pasta de coletas ainda não foi liberada neste celular */
-window.gdColabSemPasta=function(){ var c=colabAtual(); return !!(c && (c.coletas || c.pasta || c.pacoteFile) && !c.coletasOk); };
+window.gdColabSemPasta=function(){ var c=colabAtual(); if(c && c.raiz) return !raizLiberada(c); return !!(c && (c.coletas || c.pasta || c.pacoteFile) && !c.coletasOk); };
 window.gdLiberar=function(){ return liberarColetas(true); };
 window.gdEntrar=function(){ return token(true); };
 window.gdPrepLogin=function(){ try{ if(ambiente()==='web') gis().then(function(){ prepCli(); }).catch(function(){}); }catch(e){} };
@@ -12799,13 +13287,40 @@ window.gdDestinoArquivo=function(nome){
   if(/^contrib_/.test(nome) && p==='colab'){ var c=colabAtual(); if(c && c.coletas && c.coletasOk) return 'colab'; }
   return null;
 };
+/* (v63) além do arquivo de dados, grava cada foto como .jpg na subpasta da pessoa, para dar para ver direto no Drive.
+   Se falhar não se perde nada: a foto já foi dentro do arquivo de dados. */
+function planilhasColab(c){
+  if(!(window._eq && window._eq.planilhasLanc)) return Promise.resolve();
+  return window._eq.planilhasLanc(nomeFoto).then(function(L){
+    return L.reduce(function(p, f){ return p.then(function(){ return enviarPorCima(f.nome, f.blob, c.coletas); }); }, Promise.resolve())
+      .then(function(){ if(L.length) msg('📋 Planilha das leituras gravada na pasta de coletas do Drive', null, 5000); });
+  }).catch(function(e){ console.warn('planilha da coleta', e); msg('Os dados foram para o Drive, mas a planilha falhou ('+e.message+')','ty',7000); });
+}
+function fotosColab(c, blob){
+  return blob.text().then(function(t){
+    var fs=JSON.parse(t).fotos||{}, ids=Object.keys(fs).filter(function(id){ return fs[id] && fs[id].data && !(c.fotosUp||{})[id]; }), n=0;
+    if(!ids.length) return 0;
+    c.fotosUp=c.fotosUp||{};
+    return ids.reduce(function(p, id){
+      return p.then(function(){ return fetch(fs[id].data); }).then(function(r){ return r.blob(); })
+        .then(function(b){ return enviar(nomeFoto(fs[id].meta), b, c.coletas, null); })
+        .then(function(){ c.fotosUp[id]=1; n++; gravar(); });
+    }, Promise.resolve()).then(function(){ msg('📷 '+n+' foto(s) gravada(s) na pasta de coletas do Drive', null, 5000); return n; });
+  }).catch(function(e){ console.warn('fotos da coleta', e); msg('Os dados foram para o Drive, mas a cópia .jpg da foto falhou ('+e.message+')','ty',7000); });
+}
 window.gdSalvarArquivo=function(nome, blob, dest){
   if(dest==='pacote'){
     var rec=lig(), q=eqEstado();
     return sub(rec, 'projeto').then(function(pid){ return enviarPorCima('pacote_equipe_'+slug(q && q.nome || rec.nome)+'.json', blob, pid); })
       .then(function(f){ rec.pacoteFile=f.id; gravar(); return f; });
   }
-  if(dest==='colab'){ var c=colabAtual(); return enviar(nome, blob, c.coletas, null); }
+  if(dest==='colab'){
+    var c=colabAtual();
+    return enviar(nome, blob, c.coletas, null).then(function(f){
+      fotosColab(c, blob).then(function(){ return planilhasColab(c); });
+      return f;
+    });
+  }
   return Promise.reject(new Error('destino desconhecido'));
 };
 window.gdInfoPacote=function(){
@@ -12816,6 +13331,10 @@ window.gdGuardarPacote=function(eqId, d){
   if(!eqId || !d) return;
   var c=ST.colab[eqId]||{};
   ['pasta','nome','link','coletas','fotos','pacoteFile'].forEach(function(k){ if(d[k]) c[k]=d[k]; });
+  if(d.raiz){   // (v64) mantém o que já foi liberado neste aparelho
+    var v=c.raiz||{}; c.raiz={};
+    Object.keys(d.raiz).forEach(function(x){ c.raiz[x]=(v[x] && v[x].file===d.raiz[x].file) ? v[x] : {file:d.raiz[x].file, fotos:d.raiz[x].fotos}; });
+  }
   ST.colab[eqId]=c; gravar();
 };
 function receberDoDrive(){
@@ -12824,10 +13343,18 @@ function receberDoDrive(){
     var lerTudo=Promise.all([filhos(pid, "mimeType='application/json'"), filhos(pid, "mimeType='"+FOLDER+"'")]).then(function(r){
       return Promise.all(r[1].map(function(d){ return filhos(d.id, "mimeType='application/json'"); })).then(function(subs){ return r[0].concat.apply(r[0], subs); });
     });   // (v62) cada pessoa grava na subpasta dela
-    return lerTudo.then(function(vis){
-      var r=rec.recebidos||{}, novos=vis.filter(function(f){ return !r[f.id]; });
-      if(novos.length) return novos;
-      return escolher({titulo:'Selecione as coletas da equipe (pode marcar várias)', multi:true, pai:pid, mime:'application/json'});
+    /* (v63) o Google só mostra ao app os arquivos que ESTA conta gravou ou já escolheu: as coletas gravadas
+       por outra pessoa ficam invisíveis até serem marcadas na janela. Por isso a janela abre sempre,
+       com uma aba por pessoa, e o que já tinha sido liberado e não foi aplicado entra junto. */
+    return Promise.all([lerTudo, filhos(pid, "mimeType='"+FOLDER+"'")]).then(function(x){
+      var r=rec.recebidos||{}, pend=x[0].filter(function(f){ return !r[f.id]; });
+      msg('Marque os arquivos "contrib_…" e toque em Selecionar', null, 6000);
+      return escolher({titulo:'Marque as coletas (contrib_…) e toque em Selecionar', multi:true, pai:pid, pessoas:x[1], mime:'application/json'}).then(function(docs){
+        var tem={}; docs.forEach(function(d){ tem[d.id]=1; });
+        var L=docs.concat(pend.filter(function(f){ return !tem[f.id]; }));
+        if(!L.length) msg('Nenhuma coleta marcada: nada foi recebido','ty',6000);
+        return L;
+      });
     });
   }).then(function(docs){
     if(!docs || !docs.length){ return; }
@@ -12837,11 +13364,15 @@ function receberDoDrive(){
         try{ return {obj:JSON.parse(t), nome:d.name, _id:d.id}; }catch(e){ return {erro:'não é um arquivo JSON válido', nome:d.name}; }
       }).catch(function(e){ return {erro:e.message, nome:d.name}; });
     })).then(function(arr){
-      rec.recebidos=rec.recebidos||{}; arr.forEach(function(a){ if(a._id) rec.recebidos[a._id]=1; }); gravar();
       if(window._eq && window._eq.receberObjs) window._eq.receberObjs(arr);
     });
   }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); });
 }
+/* (v63) só conta como recebido depois de aplicado; se a revisão for fechada, o arquivo volta na próxima vez */
+window.gdMarcarRecebidos=function(ids){
+  var rec=lig(); if(!rec || !ids || !ids.length) return;
+  rec.recebidos=rec.recebidos||{}; ids.forEach(function(i){ rec.recebidos[i]=1; }); gravar();
+};
 function abrirPacoteDoDrive(){
   escolher({titulo:'Escolha o pacote da equipe (pacote_equipe_….json)', mime:'application/json'}).then(function(docs){
     if(!docs.length) return;
@@ -12864,6 +13395,11 @@ function atualizarPacote(){
 }
 function liberarColetas(silencioso){
   var c=colabAtual(); if(!c){ msg('Abra o pacote do pesquisador primeiro','ty'); return Promise.resolve(false); }
+  if(c.raiz) return token(true).then(function(){ return escolherIds(idsRaiz(c), 'Marque TODOS os itens e toque em Selecionar'); }).then(function(docs){
+    marcarRaiz(c, docs.map(function(d){ return d.id; })); if(!silencioso) abrirPainel();
+    if(raizLiberada(c)){ msg('✓ Planilha da equipe liberada', null, 4000); return true; }
+    msg('Faltou marcar algum item: são a planilha e a pasta de fotos de cada experimento','ty',7000); return false;
+  }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); return false; });
   var o=c.coletas ? {titulo:'Toque na sua pasta de coletas e em "Selecionar"', pastas:true, ids:[c.coletas]}
                   : {titulo:'Abra a pasta do ensaio e selecione "Coletas da equipe"', pastas:true, pai:c.pasta||null};
   return escolher(o).then(function(docs){
@@ -12888,12 +13424,157 @@ function compartilharEquipe(emails){
   });
 }
 
+/* ───────────── (v64) planilha raiz da equipe ───────────── */
+var XL='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function idsRaiz(c){ var a=[]; Object.keys(c.raiz||{}).forEach(function(x){ a.push(c.raiz[x].file, c.raiz[x].fotos); }); return a.filter(Boolean); }
+function raizLiberada(c){ var k=Object.keys(c.raiz||{}); return !!k.length && k.every(function(x){ return c.raiz[x].ok && c.raiz[x].fok; }); }
+function marcarRaiz(c, ids){ Object.keys(c.raiz||{}).forEach(function(x){ var r=c.raiz[x]; if(ids.indexOf(r.file)>=0) r.ok=true; if(ids.indexOf(r.fotos)>=0) r.fok=true; }); gravar(); }
+function raizAtual(){ var p=papel(); if(p==='colab'){ var c=colabAtual(); return (c && c.raiz) || null; } if(p==='coord'){ var r=lig(); return (r && r.raiz) || null; } return null; }
+window.gdTemRaiz=function(){ var r=raizAtual(); return !!(r && Object.keys(r).length); };
+function fotoNoDrive(){ var reg=(papel()==='colab' ? (colabAtual()||{}) : (lig()||{})).fotosUp||{}; return function(id){ return reg[id]; }; }
+function garantirRaiz(rec, expId){
+  rec.raiz=rec.raiz||{};
+  if(rec.raiz[expId]) return Promise.resolve(rec.raiz[expId]);
+  var e=(window.exps||[]).filter(function(x){ return x.id===expId; })[0], Z=window._eq.raiz;
+  return Promise.all([sub(rec,'coletas'), pastaFotosExp(rec, expId), Z.meus(expId, nomeFoto, fotoNoDrive(), true)]).then(function(r){
+    var ch=new Date().toISOString(); r[2].forEach(function(x){ x.sv=ch; });
+    var fechar=function(id){ return api('PATCH', API+'/files/'+id+'?fields=id', JSON.stringify({writersCanShare:false}), 'application/json').catch(function(){}); };   // convidado não repassa o acesso
+    return enviar('planilha_equipe_'+slug(e?e.name:'Exp_'+expId)+'.xlsx', Z.montar(expId, r[2]), r[0], null).then(function(f){
+      fechar(f.id); fechar(r[1]);
+      rec.raiz[expId]={file:f.id, fotos:r[1], link:f.webViewLink||''}; gravar(); return rec.raiz[expId];
+    });
+  });
+}
+/* fotos do colaborador: direto para a pasta do experimento */
+function fotosParaExp(){
+  var c=colabAtual(), F=window._eq.fotos, q=eqEstado(); c.fotosUp=c.fotosUp||{};
+  var fora={}; q.lanc.forEach(function(e){ if(e.tipo==='foto'&&e.acao==='del') fora[e.fotoId]=1; });
+  var L=q.lanc.filter(function(e){ return e.tipo==='foto' && e.acao==='add' && !fora[e.fotoId] && c.raiz[e.expId] && !(c.fotosUp[e.fotoId] && c.fotosUp[e.fotoId].n); });
+  return L.reduce(function(p, e){
+    return p.then(function(){ return Promise.all([F.meta(e.fotoId), F.img(e.fotoId)]); }).then(function(x){
+      if(!x[0] || !x[1]) return;
+      return fetch(x[1]).then(function(r){ return r.blob(); }).then(function(b){
+        var nome=nomeFoto(x[0]);
+        return api('POST', API+'/files?fields=id', JSON.stringify({name:nome, parents:[c.raiz[e.expId].fotos]}), 'application/json').then(function(f){
+          return api('PATCH', UP+'/files/'+f.id+'?uploadType=media&fields='+qs('id,webViewLink'), b, b.type||'image/jpeg');
+        }).then(function(f){ c.fotosUp[e.fotoId]={n:nome, l:f.webViewLink||''}; gravar(); });
+      });
+    });
+  }, Promise.resolve());
+}
+function juntar(M, L){ var n=0; L.forEach(function(e){ var o=M[e.id]; if(!o || (!e.base && String(o.ts)<String(e.ts))){ M[e.id]=e; n++; } }); return n; }
+function lista(M){ return Object.keys(M).map(function(k){ return M[k]; }); }
+function baixarXlsx(url){ return api('GET', url, null, null, true).then(function(r){ return r.arrayBuffer(); }).then(function(b){ return window._eq.raiz.ler(b); }); }
+/* Cofre: cópia de todos os lançamentos, na pasta Projeto do pesquisador (a equipe não tem acesso).
+   Se alguém apagar ou alterar linhas da planilha por fora do app, o que falta é reposto daqui. */
+var _rzMem={};   // (v68) última versão conhecida de cada planilha: só baixa de novo se alguém mexeu
+var _cofre={};
+function abrirCofre(r){
+  if(papel()!=='coord') return Promise.resolve(null);
+  if(_cofre[r.file]) return Promise.resolve(_cofre[r.file]);
+  if(!r.cofre) return Promise.resolve(_cofre[r.file]={});
+  return baixarTxt(r.cofre).then(function(t){ var M={}; juntar(M, JSON.parse(t).lanc||[]); return _cofre[r.file]=M; });
+}
+function guardarCofre(expId, r, ents){
+  var M=_cofre[r.file]; if(papel()!=='coord' || !M) return Promise.resolve();
+  if(!juntar(M, ents) && r.cofre) return Promise.resolve();
+  var rec=lig(), e=(window.exps||[]).filter(function(x){ return x.id===expId; })[0];
+  return sub(rec,'projeto').then(function(pid){
+    return enviar('historico_'+slug(e?e.name:'Exp_'+expId)+'.json', new Blob([JSON.stringify({formato:'agrolayout-historico', exp:expId, lanc:lista(M)})], {type:'application/json'}), pid, r.cofre||null);
+  }).then(function(f){ r.cofre=f.id; gravar(); }).catch(function(x){ delete _cofre[r.file]; throw x; });
+}
+function repor(M, C){ var n=0; Object.keys(C||{}).forEach(function(id){ var o=M[id], c=C[id]; if(!o || (String(o.ts)<=String(c.ts) && JSON.stringify(o)!==JSON.stringify(c))){ M[id]=c; n++; } }); return n; }
+/* Lê a planilha, acrescenta o que é deste aparelho, grava e lê de novo para confirmar.
+   Se alguém gravou no meio do caminho, a versão dele é buscada no histórico do arquivo e juntada: ninguém apaga ninguém. */
+function sincExp(expId, r){
+  var Z=window._eq.raiz, guarda={}, url=API+'/files/'+r.file, mapa0=mapaId(), gravou=false;
+  function cabeca(){ return api('GET', url+'?fields='+qs('id,trashed,headRevisionId')).then(function(f){ if(f.trashed) throw new Error('a planilha da equipe está na lixeira do Drive'); return f.headRevisionId; }); }
+  function volta(t){
+    return Promise.all([cabeca(), Z.meus(expId, nomeFoto, fotoNoDrive(), false)]).then(function(x){
+      var rev=x[0], meus=x[1], sig=hashTxt(meus.map(function(e){ return e.id+e.ts; }).join());
+      if(!t && r.rev===rev && r.sig===sig) return {env:0, n:0, quem:[], conf:0};
+      return abrirCofre(r).then(function(C){
+        var mem=_rzMem[r.file];
+        return (mem && mem.rev===rev ? Promise.resolve(mem.ents) : baixarXlsx(url+'?alt=media').then(function(L){ _rzMem[r.file]={rev:rev, ents:L}; return L; })).catch(function(e){
+          if(C && Object.keys(C).length && /alterada por fora/.test(e.message)) return [];   // estragaram a planilha: refaz do cofre
+          throw e;
+        }).then(function(L){ return [L, C]; });
+      }).then(function(y){
+        var ents=y[0], C=y[1], M={}; juntar(M, ents);
+        var volt=repor(M, C); if(volt) msg('🛡 '+volt+' lançamento(s) apagado(s) ou alterado(s) por fora foram repostos na planilha da equipe','ty',8000);
+        var chaves={}; lista(M).forEach(function(e){ if(e.tipo==='coleta') chaves[e.b+'|'+e.t+'|'+e.k]=1; });
+        var add=meus.filter(function(e){ return !(e.base && chaves[e.b+'|'+e.t+'|'+e.k]); });
+        var ch=new Date().toISOString(); add.forEach(function(e){ e.sv=(M[e.id]&&M[e.id].sv)||ch; });
+        var falta=volt+juntar(M, add)+juntar(M, lista(guarda));
+        if(!falta){
+          if(mapaId()!==mapa0) return {env:0, n:0, quem:[], conf:0};
+          var a=Z.aplicar(expId, ents); a.env=Z.marcar(ents);
+          return guardarCofre(expId, r, ents).then(function(){ r.rev=a.falta?null:rev; r.sig=sig; gravar(); return a; });
+        }
+        if(t>=6) throw new Error('muita gente gravando ao mesmo tempo; tente de novo em instantes');
+        return cabeca().then(function(rv2){
+          if(rv2!==rev) return new Promise(function(ok){ setTimeout(ok, 300+Math.random()*1200); }).then(function(){ return volta(t+1); });
+          return api('PATCH', UP+'/files/'+r.file+'?uploadType=media&fields='+qs('id,headRevisionId'), Z.montar(expId, lista(M)), XL).then(function(f){
+            var gravei=lista(M);
+            return api('GET', url+'/revisions?pageSize=200&fields='+qs('revisions(id)')).then(function(h){
+              var ids=((h&&h.revisions)||[]).map(function(v){ return v.id; }), i=ids.indexOf(rev), j=ids.indexOf(f.headRevisionId);
+              var meio=(i>=0 && j>i+1) ? ids.slice(i+1, j) : [];
+              if(j>=0 && i>=0) _rzMem[r.file]={rev:f.headRevisionId, ents:gravei};
+              return Promise.all(meio.map(function(id){ return baixarXlsx(url+'/revisions/'+id+'?alt=media').then(function(L){ juntar(guarda, L); }); }));
+            }).catch(function(e){ console.warn('revisões', e); });
+          }).then(function(){ return volta(t+1); });
+        });
+      });
+    });
+  }
+  return volta(0);
+}
+var _sinc=null;
+window.gdSincronizar=function(){
+  var R=raizAtual(); if(!R) return Promise.resolve(null);
+  if(_sinc) return _sinc;
+  var tot={env:0, n:0, quem:{}, conf:0}, cb=papel()==='colab';
+  _sinc=window.eqPronto().then(function(){ return cb ? fotosParaExp() : null; }).then(function(){
+    return Object.keys(R).reduce(function(p, x){
+      if(!(window.exps||[]).some(function(e){ return String(e.id)===String(x); })) return p;
+      return p.then(function(){ return sincExp(Number(x), R[x]); }).then(function(a){ tot.env+=a.env||0; tot.n+=a.n; tot.conf+=a.conf; a.quem.forEach(function(q){ tot.quem[q]=1; }); });
+    }, Promise.resolve());
+  }).then(function(){
+    if(tot.n) msg('📋 Planilha da equipe: '+tot.n+' lançamento(s) de '+Object.keys(tot.quem).join(', ')+' entraram neste mapa'+(tot.conf?'. ⚠ '+tot.conf+' para conferir (coluna "Conferir")':''), null, 6000);
+    return tot;
+  });
+  var fim=function(){ _sinc=null; }; _sinc.then(fim, fim);
+  return _sinc;
+};
+function sincSozinho(){
+  try{ if(!navigator.onLine || !tokOk() || !raizAtual() || document.visibilityState==='hidden') return;
+    if(papel()==='colab' && !raizLiberada(colabAtual())) return;
+    window.gdSincronizar().catch(function(e){ console.warn('planilha da equipe', e); });
+  }catch(e){}
+}
+/* (v65) saiu da parcela: sobe em poucos segundos, juntando as que vierem em seguida */
+var _logo=null, _renovou=0, _ultSinc=0;
+function logo(){
+  if(!raizAtual()) return;
+  if(!_coletaAtual && _logo){ clearTimeout(_logo); _logo=null; }   // fechou a ficha: não espera
+  if(!_logo) _logo=setTimeout(function(){ _logo=null; _ultSinc=Date.now(); sincSozinho(); }, _coletaAtual ? Math.max(8000, 30000-(Date.now()-_ultSinc)) : 4000);
+  // a conexão do Google dura 1 h: perto do fim, aproveita o próprio toque para renovar (o Google só aceita a partir de um toque)
+  if(navigator.onLine && ST.conta && cli && ambiente()==='web' && Date.now()>tokExp-300000 && Date.now()-_renovou>600000){
+    _renovou=Date.now(); pedirTok().then(function(){ sincSozinho(); }).catch(function(e){ console.warn('renovar', e); });
+  }
+}
+['coletaNext','coletaPrev','fecharColetaModal'].forEach(function(n){ var o=window[n]; if(typeof o==='function') window[n]=function(){ var r=o.apply(this, arguments); try{ logo(); }catch(e){} return r; }; });
+setInterval(sincSozinho, 45000);
+document.addEventListener('visibilitychange', function(){ setTimeout(sincSozinho, 1500); });
+
 /* ───────────── fotos e cadernos ───────────── */
 function nomeFoto(m){
   var e=(window.exps||[]).filter(function(x){ return x.id===m.expId; })[0];
   var trat=(e && m.t && e.tratNames && e.tratNames[m.t-1]) ? '_'+slug(e.tratNames[m.t-1]).slice(0,25) : '';
-  var ts=String(m.ts||''), dt=ts.slice(0,10)+(ts.length>15?'_'+ts.slice(11,16).replace(':','h'):'');
-  return (m.manejoId?'Manejo':(m.b?'B'+m.b:'')+(m.t?'_T'+m.t:'')+trat)+'_'+dt+(m.leg?'_'+slug(m.leg).slice(0,30):'')+'_'+String(m.id).slice(-5)+'.jpg';
+  var np=''; try{ np=m.t ? window._eq.numParcela(m.expId, m.b, m.t) : ''; }catch(x){}
+  var d=new Date(m.ts||''), z=function(n){ return (n<10?'0':'')+n; };   // (v63) hora local: antes saía 3 h adiantada
+  var dt=isNaN(d) ? '' : d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+'h'+z(d.getMinutes());
+  return (m.manejoId?'Manejo':(np!==''?'Parcela_'+np+'_':'')+(m.b?'B'+m.b:'')+(m.t?'_T'+m.t:'')+trat)+'_'+dt+(m.leg?'_'+slug(m.leg).slice(0,30):'')+'_'+String(m.id).slice(-5)+'.jpg';
 }
 function pastaFotosExp(rec, expId){
   rec.fotoDirs=rec.fotoDirs||{};
@@ -13011,11 +13692,12 @@ function abrirPainel(soAtualizar){
     /* colaborador */
     h+='<div class="agx-sec"><div class="agx-ttl">Você é colaborador</div>';
     h+='<div class="gd-st">1. Pacote: '+(c && c.pacoteFile?'<b>aberto do Drive</b>':'abra pelo Drive para receber as atualizações com um toque')+'</div>';
+if(c && c.raiz) h+='<div class="gd-st">2. Planilha da equipe: '+(raizLiberada(c)?'<b style="color:var(--grn,#3fb950)">liberada</b> (todos na mesma planilha)':'<b>falta liberar</b>')+'</div>'; else
     h+='<div class="gd-st">2. Pasta das coletas: '+(c && c.coletasOk?'<b style="color:var(--grn,#3fb950)">liberada</b> (o "📤 Enviar" grava direto no Drive)':'<b>falta liberar</b>')+'</div>';
     h+='<div class="gd-row">'+
        '<button class="agx-btn'+(c && c.pacoteFile?'':' pri')+'" id="gd-pac">'+(c && c.pacoteFile?'📥 Atualizar pacote do Drive':'📥 Abrir pacote do Drive')+'</button>'+
-       '<button class="agx-btn'+(c && c.coletasOk?'':' pri')+'" id="gd-lib">📂 '+(c && c.coletasOk?'Trocar pasta das coletas':'Liberar pasta "Coletas da equipe"')+'</button></div>';
-    h+='<div class="agx-note">As leituras ficam no celular e vão para o Drive quando você toca em 📤 Enviar (precisa de internet e de estar conectado).</div></div>';
+       '<button class="agx-btn'+(c && c.coletasOk?'':' pri')+'" id="gd-lib">📂 '+(c && c.raiz?'Liberar planilha da equipe':c && c.coletasOk?'Trocar pasta das coletas':'Liberar pasta "Coletas da equipe"')+'</button></div>';
+    h+='<div class="agx-note">As leituras ficam guardadas neste aparelho e vão para o Drive sozinhas quando há internet e o Google está conectado, ou quando você toca em 📤 Enviar.</div></div>';
   } else if(!rec){
     /* mapa sem pasta */
     h+='<div class="agx-sec"><div class="agx-ttl">Criar a pasta deste mapa no Drive</div>'+
@@ -13043,14 +13725,16 @@ function abrirPainel(soAtualizar){
        '<label class="agx-chk"><input type="checkbox" id="gd-cad"'+(ST.cad===false?'':' checked')+'> Manter em "Cadernos" a planilha de cada experimento com os dados lançados</label></div>';
     if(p==='coord'){
       h+='<div class="agx-sec"><div class="agx-ttl">Equipe</div>'+
-         '<div class="agx-note" style="margin:0 0 6px">"📦 Enviar pacote à equipe" grava o pacote na pasta Projeto. Os colaboradores gravam as leituras em "Coletas da equipe".</div>'+
+         (rec.raiz && Object.keys(rec.raiz).length ? '<div class="gd-st">📋 Planilha da equipe (todos na mesma): '+Object.keys(rec.raiz).map(function(x){ var e=(window.exps||[]).filter(function(y){ return String(y.id)===x; })[0]; return '<a href="https://drive.google.com/file/d/'+esc(rec.raiz[x].file)+'/view" target="_blank" rel="noopener" style="color:#64b5f6">'+esc(e?e.name:'Exp '+x)+'</a>'; }).join(' · ')+'</div><div class="agx-note" style="margin:4px 0 6px">O que a equipe lança entra sozinho neste mapa enquanto ele está aberto e conectado. O botão abaixo só serve para coletas do jeito antigo.</div>' :
+         '<div class="agx-note" style="margin:0 0 6px">Convide as pessoas abaixo: todas trabalham na mesma planilha do experimento. O botão "Receber" serve para coletas do jeito antigo (contrib_…).</div>')+
+         ''+
          '<div class="gd-row"><button class="agx-btn pri" id="gd-receber"'+(tokOk()?'':' disabled')+'>☁️ Receber coletas do Drive</button></div></div>';
     }
     /* (v62) convite por pessoa, com os experimentos escolhidos */
     var EX=(window.exps||[]), atv=(window.activeExp!=null?window.activeExp:(EX[0]&&EX[0].id));
     var CV=rec.convites||{}, emails=Object.keys(CV);
     h+='<div class="agx-sec"><div class="agx-ttl">📲 Convidar uma pessoa</div>'+
-       '<div class="agx-note" style="margin:0 0 6px">Ela recebe só os experimentos marcados, lança os dados no celular e as coletas vêm para esta pasta. Não vê os outros experimentos nem as planilhas.</div>'+
+       '<div class="agx-note" style="margin:0 0 6px">Ela recebe só os experimentos marcados, e todos os convidados do experimento trabalham na <b>mesma planilha</b>: um dá sequência ao que o outro lançou. Cada um corrige só o que lançou, e o valor antigo fica no histórico. O resto, só você altera ou apaga. As fotos vão para Fotos / experimento.</div>'+
        '<input class="agx-inp" id="gd-cv-email" type="email" style="width:100%;box-sizing:border-box" placeholder="e-mail Google da pessoa">'+
        '<div class="gd-st" style="margin-top:6px">Experimentos para ela:</div>'+
        '<div id="gd-cv-exps" style="max-height:150px;overflow:auto;border:1px solid var(--bord,#30363d);border-radius:5px;padding:4px 6px;margin-top:2px">'+
@@ -13168,7 +13852,7 @@ function lerConviteURL(){
   try{
     var q=new URLSearchParams(location.search);
     if(!q.get('convite') || !q.get('p')) return;
-    localStorage.setItem(CVKEY, JSON.stringify({p:q.get('p'), c:q.get('c')||'', f:q.get('f')||'', n:q.get('n')||'', ts:Date.now()}));
+    localStorage.setItem(CVKEY, JSON.stringify({p:q.get('p'), c:q.get('c')||'', f:q.get('f')||'', r:q.get('r')||'', n:q.get('n')||'', ts:Date.now()}));
     localStorage.setItem('agrolayout-tut-done','1');   // quem chega por convite vai lançar dados: sem o tutorial de montar mapas
     history.replaceState(null, '', location.pathname);   // recarregar não repete o convite
   }catch(e){}
@@ -13191,7 +13875,7 @@ function escolherIds(ids, titulo){
 }
 function aceitarConvite(cv){
   return token(true).then(function(){ return quem(); }).then(function(){
-    return escolherIds([cv.p, cv.c, cv.f].filter(Boolean), 'Marque os itens do ensaio e toque em Selecionar');
+    return escolherIds([cv.p, cv.c, cv.f].concat(String(cv.r||'').split(',')).filter(Boolean), 'Marque TODOS os itens do ensaio e toque em Selecionar');
   }).then(function(docs){
     var ids=docs.map(function(d){ return d.id; });
     if(ids.indexOf(cv.p)<0){
@@ -13206,10 +13890,11 @@ function aceitarConvite(cv){
       var c=ST.colab[eid]||{};
       if(cv.c && ids.indexOf(cv.c)>=0){ c.coletas=cv.c; c.coletasOk=true; }
       if(cv.f && ids.indexOf(cv.f)>=0){ c.fotos=cv.f; }
-      ST.colab[eid]=c; gravar();
+      ST.colab[eid]=c; if(c.raiz) marcarRaiz(c, ids); gravar();
       try{ localStorage.removeItem(CVKEY); }catch(e){}
       if(window._eq && window._eq.abrirPacote) window._eq.abrirPacote(o);
-      return {coletas:!!c.coletasOk};
+      setTimeout(sincSozinho, 5000);
+      return {coletas:c.raiz ? raizLiberada(c) : !!c.coletasOk, raiz:!!c.raiz};
     });
   });
 }
@@ -13222,7 +13907,7 @@ function mostrarConvite(){
     '<div class="agx-card cur"><div class="agx-nm">📁 '+esc(cv.n||'Ensaio')+'</div></div>'+
     (amb!=='web'?'<div class="gd-warn">'+esc(avisoAmb())+'</div>':'')+
     '<div class="gd-st" style="line-height:1.6">1. Entre com a conta Google que o pesquisador cadastrou.<br>'+
-      '2. Na janela do Google, marque os itens que aparecem e toque em <b>Selecionar</b>.<br>'+
+      '2. Na janela do Google, marque <b>todos</b> os itens que aparecem e toque em <b>Selecionar</b>.<br>'+
       'Pronto: o ensaio abre aqui e você já pode lançar dados, mesmo sem internet no campo.</div>'+
     (ST.conta?'<div class="agx-note">Conta já usada neste aparelho: <b>'+esc(ST.conta)+'</b></div>':'')+
     '<div class="gd-row"><button class="agx-btn pri" id="gd-cv-ir"'+(amb!=='web'?' disabled':'')+'>Entrar com Google e abrir o ensaio</button></div>'+
@@ -13236,7 +13921,7 @@ function mostrarConvite(){
     var bt=this;
     ocupado(bt, 'Abrindo o Google…', aceitarConvite(cv)).then(function(r){
       var m=$('gd-modal'); if(m) m.classList.remove('on');
-      msg('✓ Ensaio aberto'+(r.coletas?'. Seus dados vão para o Drive quando você tocar em 📤 Enviar':''), null, 7000);
+      msg('✓ Ensaio aberto'+(r.coletas?'. Você já está na planilha da equipe: dá sequência ao que os outros lançaram':r.raiz?'. Falta liberar a planilha: toque em 📂 no topo':''), null, 7000);
       mostrar();
     }).catch(function(e){ st.innerHTML='<b style="color:#f85149">Não deu certo:</b> '+esc(e && e.message || e); });
   };
@@ -13248,9 +13933,10 @@ lerConviteURL();
    Ela ganha acesso a esse arquivo e às pastas "Coletas da equipe" e "Fotos": não à pasta do mapa,
    onde ficam o projeto completo e as planilhas de todos os experimentos. */
 /* pacote da pessoa: só os experimentos dela, e o Drive apontando para a subpasta dela */
-function pacotePessoa(expIds, email, pastaColetas){
+function pacotePessoa(expIds, email, pastaColetas, raiz){
   var pkg=window._eq.pacoteDe(expIds, email, ST.nomeConta||'');
-  if(pkg.drive){ delete pkg.drive.fotos; if(pastaColetas) pkg.drive.coletas=pastaColetas; }
+  if(pkg.drive){ delete pkg.drive.fotos; if(pastaColetas) pkg.drive.coletas=pastaColetas;
+    if(raiz){ delete pkg.drive.coletas; pkg.drive.raiz={}; expIds.forEach(function(x){ if(raiz[x]) pkg.drive.raiz[x]={file:raiz[x].file, fotos:raiz[x].fotos}; }); } }
   return pkg;
 }
 function nomePacotePessoa(email){ return 'pacote_'+slug(String(email).toLowerCase())+'.json'; }
@@ -13261,23 +13947,26 @@ function convidarPessoa(email, expIds){
   if(!expIds.length) return Promise.reject(new Error('escolha pelo menos um experimento'));
   if(!(window._eq && window._eq.pacoteDe)) return Promise.reject(new Error('módulo da equipe indisponível'));
   return token(true).then(function(){ return Promise.all([sub(rec,'projeto'), sub(rec,'coletas')]); }).then(function(ids){
-    /* subpasta da pessoa dentro de "Coletas da equipe": ela não vê as coletas dos outros */
-    var pastaPessoa=filhos(ids[1], "mimeType='"+FOLDER+"' and name='"+aspas(email)+"'").then(function(a){ return a.length ? a[0].id : criarPasta(email, ids[1]).then(function(f){ return f.id; }); });
+    /* (v64) todos usam a mesma planilha e a mesma pasta de fotos de cada experimento */
+    window._eq.garantirCoord(ST.nomeConta||'');
+    var raizes=expIds.reduce(function(p, x){ return p.then(function(){ return garantirRaiz(rec, x); }); }, Promise.resolve())
+      .then(function(){ return window.gdSincronizar(); });
     var pkg=null;
-    return pastaPessoa.then(function(pp){
-      pkg=pacotePessoa(expIds, email, pp);
-      return enviarPorCima(nomePacotePessoa(email), new Blob([JSON.stringify(pkg)], {type:'application/json'}), ids[0]).then(function(f){ return [f, pp]; });
-    }).then(function(r){
-      var f=r[0], pp=r[1];
+    return raizes.then(function(){
+      pkg=pacotePessoa(expIds, email, null, rec.raiz);
+      return enviarPorCima(nomePacotePessoa(email), new Blob([JSON.stringify(pkg)], {type:'application/json'}), ids[0]);
+    }).then(function(f){
       rec.convites=rec.convites||{};
-      rec.convites[email]={file:f.id, coletas:pp, exps:pkg.expIds, ts:new Date().toISOString()};
+      rec.convites[email]={file:f.id, raiz:true, exps:pkg.expIds, ts:new Date().toISOString()};
       var L=linkPessoa(rec, email);
       var texto='Convite para lançar dados no AgroLayout: '+(L.nomes.length>1?'experimentos ':'experimento ')+L.nomes.join(', ')+'.\n\n'+
         'Abra este link no Chrome do celular (não use o botão "Abrir" do Google abaixo):\n'+L.link+'\n\n'+
-        'Depois toque em "Entrar com Google" com este e-mail ('+email+'), marque os itens e toque em Selecionar. '+
+        'Depois toque em "Entrar com Google" com este e-mail ('+email+'), marque TODOS os itens e toque em Selecionar. '+
         'O ensaio fica no celular e funciona sem internet no campo.';
       return darAcesso(f.id, email, 'reader', true, texto)
-        .then(function(){ return darAcesso(pp, email, 'writer', false); })
+        .then(function(){ return expIds.reduce(function(p, x){
+          return p.then(function(){ return darAcesso(rec.raiz[x].file, email, 'writer', false); }).then(function(){ return darAcesso(rec.raiz[x].fotos, email, 'writer', false); });
+        }, Promise.resolve()); })
         .then(function(){
           gravar();
           return {email:email, file:f.id, exps:pkg.proj.exps.map(function(e){ return e.name; })};
@@ -13294,7 +13983,7 @@ function atualizarPacotesPessoas(){
       return p.then(function(){
         var cv=rec.convites[em], vivos=(cv.exps||[]).filter(function(id){ return (window.exps||[]).some(function(e){ return e.id===id; }); });
         if(!vivos.length) return;
-        var pkg=pacotePessoa(vivos, em, cv.coletas);
+        var pkg=pacotePessoa(vivos, em, cv.coletas, cv.raiz ? rec.raiz : null);
         return enviar(nomePacotePessoa(em), new Blob([JSON.stringify(pkg)], {type:'application/json'}), pid, cv.file).then(function(){ cv.exps=vivos; n++; });
       });
     }, Promise.resolve()).then(function(){ gravar(); return n; });
@@ -13303,8 +13992,9 @@ function atualizarPacotesPessoas(){
 function linkPessoa(rec, email){
   var cv=rec.convites && rec.convites[email]; if(!cv) return null;
   var nomes=(cv.exps||[]).map(function(id){ var e=(window.exps||[]).filter(function(x){ return x.id===id; })[0]; return e?e.name:''; }).filter(Boolean);
-  var col=cv.coletas||(rec.sub&&rec.sub.coletas);
-  return {link:SITE+'?convite=1&p='+qs(cv.file)+(col?'&c='+qs(col):'')+'&n='+qs(nomes.join(', ')||rec.nome||''),
+  var col=cv.raiz ? '' : (cv.coletas||(rec.sub&&rec.sub.coletas)), rz=[];
+  if(cv.raiz) (cv.exps||[]).forEach(function(x){ var q=rec.raiz && rec.raiz[x]; if(q) rz.push(q.file, q.fotos); });
+  return {link:SITE+'?convite=1&p='+qs(cv.file)+(col?'&c='+qs(col):'')+(rz.length?'&r='+qs(rz.join(',')):'')+'&n='+qs(nomes.join(', ')||rec.nome||''),
           nomes:nomes};
 }
 function enviarConvitePessoa(rec, email){
@@ -13406,7 +14096,8 @@ function parTxt(p){
   return raz+(p.eg!==PADRAO.eg?' · ExG '+vir(p.eg,0):'')+(p.ruido?' · filtro de ruído':'')+(p.alt?' · altura '+esc(p.alt)+' cm':'');
 }
 function nSub(v){ return Math.max(1, parseInt(v&&v.sub,10)||1); }
-function varDe(id){ return (window.vars||[]).find(function(x){ return x.id===id; }); }
+function varDe(id){ return acharVar(id); }
+function porCob(vr, c){ vr.cob=c; if(vr._b){ vr._b.cobL=vr._b.cobL||{}; vr._b.cobL[vr.leit]=c; } }   // (v66) cada leitura tem o seu ajuste
 function ehColab(){ try{ var E=window._eq&&window._eq.estado(); return !!(E&&E.papel==='colaborador'); }catch(e){ return false; } }
 function corMascara(){ try{ return localStorage.getItem(CORKEY)||'branco'; }catch(e){ return 'branco'; } }
 
@@ -13730,7 +14421,7 @@ function usar(){
     var vr=S.vr, s=S.s, ctx=S.ctx, p={rg:S.p.rg, bg:S.p.bg, eg:S.p.eg, ruido:!!S.p.ruido, alt:pa.alt}, pct=Math.round(S.pct*10)/10;
     if(alc==='toda'){
       try{ snapshotState(); }catch(e){}
-      vr.cob={rg:p.rg, bg:p.bg, eg:p.eg, ruido:p.ruido, alt:pa.alt||''};
+      porCob(vr, {rg:p.rg, bg:p.bg, eg:p.eg, ruido:p.ruido, alt:pa.alt||''});
       try{ autoSaveProject(); }catch(e){}
       try{ renderVars(); }catch(e){}
     }
@@ -13760,6 +14451,7 @@ function usar(){
 function cobFotografar(varId, sub){
   var C=window._coletaAtual; if(!C){ return; }
   var vr=varDe(varId); if(!vr) return;
+  if(window.rzPedir && !window.rzPedir(varId)) return;   // (v67) foto refeita segue a mesma regra
   try{ coletaSalvar(true); }catch(e){}   // guarda o que já foi digitado na parcela
   css(); fecharTudo();
   S={vr:vr, s:sub||0, ctx:{expId:C.expId, b:C.bloco, t:C.trat}, exp:getExp(C.expId), stream:null, timer:null};
@@ -13826,7 +14518,7 @@ function cobAjustes(varId){
     var mudouCalc=difere(q, p), mudouAlt=(q.alt||'')!==(p.alt||'');
     function gravar(){
       try{ snapshotState(); }catch(e){}
-      vr.cob={rg:q.rg, bg:q.bg, eg:q.eg, ruido:q.ruido, alt:q.alt};
+      porCob(vr, {rg:q.rg, bg:q.bg, eg:q.eg, ruido:q.ruido, alt:q.alt});
       try{ autoSaveProject(); }catch(e){}
       try{ renderVars(); }catch(e){}
     }
@@ -13876,14 +14568,14 @@ function recalcular(vr, progresso){
 /* ── campo da coleta ───────────────────────────────────────────────── */
 function cobCampoHTML(vr, val){
   var ns=nSub(vr), p=par(vr), h='';
-  h+='<a href="#" onclick="cobAjustes('+vr.id+');return false" style="display:block;font-size:10px;color:var(--mut);margin:-2px 0 6px;text-decoration:none">⚙ '+parTxt(p)+'</a>';
+  h+='<a href="#" onclick="cobAjustes(\''+vr.id+'\');return false" style="display:block;font-size:10px;color:var(--mut);margin:-2px 0 6px;text-decoration:none">⚙ '+parTxt(p)+'</a>';
   h+='<div style="display:grid;grid-template-columns:repeat('+Math.min(ns,3)+',1fr);gap:6px">';
   for(var s=0;s<ns;s++){
     var v=ns>1?(Array.isArray(val)?(val[s]||''):''):(Array.isArray(val)?(val[0]||''):(val||''));
     h+='<div class="cob-tile">'+(ns>1?'<div style="font-size:9px;color:var(--mut)">Foto '+(s+1)+'</div>':'')+
       '<div class="v'+(v?'':' vz')+'">'+(v?esc(v)+' %':'—')+'</div>'+
       '<input type="hidden" data-var="'+vr.id+'"'+(ns>1?' data-sub="'+s+'"':'')+' value="'+esc(v)+'">'+
-      '<button type="button" onclick="cobFotografar('+vr.id+','+s+')">📷 '+(v?'Refazer':'Fotografar')+'</button></div>';
+      '<button type="button" onclick="cobFotografar(\''+vr.id+'\','+s+')">📷 '+(v?'Refazer':'Fotografar')+'</button></div>';
   }
   h+='</div>';
   if(ns>1) h+='<div id="media-'+vr.id+'" style="font-size:10px;color:var(--mut);margin-top:4px;text-align:right"></div>';
