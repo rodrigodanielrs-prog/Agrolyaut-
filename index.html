@@ -1173,7 +1173,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo" title="Versão 69">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v69</small></div>
+    <div class="logo" title="Versão 70">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v70</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -11548,11 +11548,11 @@ function updUI(){
   if(t && isColab()){
     var n2=pendentes();
     var dc=driveColab(), on=navigator.onLine, tv=tokVivo(), sp=false; try{ sp=!dc && window.gdColabSemPasta && window.gdColabSemPasta(); }catch(e){}
-    var est=!n2 ? ' · tudo enviado' : (sp ? ' · '+n2+' a enviar: falta liberar a pasta do Drive' : !dc ? ' · '+n2+' lançamento(s) a enviar' : (!on ? ' · '+n2+' guardado(s) no celular: vão sozinhos com internet' : (tv ? (_envAuto ? ' · enviando '+n2+'…' : ' · '+n2+' a enviar: vai sozinho') : ' · '+n2+' a enviar: falta entrar no Google')));
+    var est=!n2 ? (sp ? ' · falta liberar a planilha da equipe' : ' · tudo enviado') : (sp ? ' · '+n2+' a enviar: falta liberar a pasta do Drive' : !dc ? ' · '+n2+' lançamento(s) a enviar' : (!on ? ' · '+n2+' guardado(s) no celular: vão sozinhos com internet' : (tv ? (_envAuto ? ' · enviando '+n2+'…' : ' · '+n2+' a enviar: vai sozinho') : ' · '+n2+' a enviar: falta entrar no Google')));
     t.textContent='🔒 Colaborador · '+(EQ.nome||'ensaio')+' · '+(meuNome()||'defina seu nome')+est;
     var bb=$('eq-banner-btn'); if(bb) var rz=false; try{ rz=!!(window.gdTemRaiz && window.gdTemRaiz()); }catch(e){}
     if(bb) bb.style.display=(rz && !sp && (!n2 || (on && tv))) ? 'none' : '';   // planilha única: sem botão quando não precisa
-    if(bb) bb.textContent=!n2?'📤 Enviar':sp?'📂 Liberar pasta e enviar ('+n2+')':((dc && on && !tv)?'🔑 Entrar e enviar ('+n2+')':'📤 Enviar ('+n2+')');
+    if(bb) bb.textContent=!n2?(sp?'📂 Liberar planilha':'📤 Enviar'):sp?'📂 Liberar pasta e enviar ('+n2+')':((dc && on && !tv)?'🔑 Entrar e enviar ('+n2+')':'📤 Enviar ('+n2+')');
   }
 }
 
@@ -11919,14 +11919,18 @@ function enviarContribuicao1(tudo, auto){
   if(!isColab()){ if(!auto) msg('Abra o pacote do pesquisador primeiro','ty'); return Promise.resolve(); }
   if(!meuNome()){ if(!auto){ abrirEquipe(); msg('Digite e salve seu nome antes de enviar','ty'); } return Promise.resolve(); }
   var lista=EQ.lanc.filter(function(e){ return tudo || !e.env; });
-  if(!lista.length){ if(!auto) msg('Nada novo para enviar','ty'); return Promise.resolve(); }
+  if(!lista.length){
+    var pl=false; try{ pl=!auto && navigator.onLine && window.gdTemRaiz && window.gdTemRaiz() && !driveColab(); }catch(e){}
+    if(pl) return window.gdLiberar().then(function(){ updUI(); });   // (v70) falta liberar a planilha: resolve mesmo sem lançamento
+    if(!auto) msg('Nada novo para enviar','ty'); return Promise.resolve();
+  }
   var semPasta=false; try{ semPasta=!driveColab() && typeof window.gdColabSemPasta==='function' && window.gdColabSemPasta(); }catch(e){}
   if(!auto && semPasta){
     if(!navigator.onLine){ msg('📴 Sem internet: '+lista.length+' lançamento(s) ficam guardados no celular. Com internet, toque de novo em 📤 Enviar','ty',7000); return Promise.resolve(); }
-    msg('Falta liberar a sua pasta de coletas no Drive: toque nela e em "Selecionar"', null, 6000);
+    msg('Falta liberar a planilha da equipe no Drive', null, 5000);
     return window.gdLiberar().then(function(ok){
       if(ok && driveColab()) return enviarContribuicao1(tudo, false);
-      msg('Nada foi enviado: a pasta de coletas não foi liberada','ty',6000);
+      msg('Nada foi enviado: falta liberar algum item. Os dados continuam no celular','ty',6000);
     });
   }
   if(!auto && driveColab()){
@@ -13395,10 +13399,10 @@ function atualizarPacote(){
 }
 function liberarColetas(silencioso){
   var c=colabAtual(); if(!c){ msg('Abra o pacote do pesquisador primeiro','ty'); return Promise.resolve(false); }
-  if(c.raiz) return token(true).then(function(){ return escolherIds(idsRaiz(c), 'Marque TODOS os itens e toque em Selecionar'); }).then(function(docs){
-    marcarRaiz(c, docs.map(function(d){ return d.id; })); if(!silencioso) abrirPainel();
+  if(c.raiz) return token(true).then(function(){ return liberarItens(itensRaiz(idsRaiz(c)), function(t){ msg('Janela do Google '+t, null, 5000); }); }).then(function(ids){
+    marcarRaiz(c, ids); if(!silencioso) abrirPainel();
     if(raizLiberada(c)){ msg('✓ Planilha da equipe liberada', null, 4000); return true; }
-    msg('Faltou marcar algum item: são a planilha e a pasta de fotos de cada experimento','ty',7000); return false;
+    msg('Faltou liberar algum item. Toque de novo para continuar de onde parou','ty',7000); return false;
   }).catch(function(e){ msg('Drive: '+e.message, 'tr', 7000); return false; });
   var o=c.coletas ? {titulo:'Toque na sua pasta de coletas e em "Selecionar"', pastas:true, ids:[c.coletas]}
                   : {titulo:'Abra a pasta do ensaio e selecione "Coletas da equipe"', pastas:true, pai:c.pasta||null};
@@ -13834,7 +13838,7 @@ function textoConvite(rec, link){
   return 'Convite para lançar dados no AgroLayout: ensaio "'+(rec.nome||'')+'".\n\n'+
     '1. Abra o link no Chrome do celular\n'+
     '2. Toque em "Entrar com Google" (use o e-mail que eu cadastrei)\n'+
-    '3. Na janela do Google, marque os itens e toque em Selecionar\n\n'+link;
+    '3. Marque todos os itens da lista e toque em Selecionar (se só der para marcar um, o app pede os outros em seguida)\n\n'+link;
 }
 function enviarConvite(rec){
   var link=linkConvite(rec); if(!link) return;
@@ -13858,12 +13862,46 @@ function lerConviteURL(){
   }catch(e){}
 }
 function conviteAtual(){ try{ return JSON.parse(localStorage.getItem(CVKEY)||'null'); }catch(e){ return null; } }
+/* (v70) Primeiro uma janela só, em lista (linhas pequenas), para marcar tudo de uma vez. O que ficar de fora ganha uma
+   janela própria, com só aquele item. O que esta conta já liberou antes é pulado. */
+function liberarItens(itens, aviso){
+  var falta=[], feitos=[];
+  return Promise.all(itens.map(function(x){
+    return info(x.id).then(function(f){ if(f && !f.trashed) feitos.push(x.id); else falta.push(x); }, function(e){ if(e.status===404 || e.status===403) falta.push(x); else throw e; });
+  })).then(function(){
+    falta.sort(function(a,b){ return itens.indexOf(a)-itens.indexOf(b); });
+    if(falta.length<2) return;
+    var t='marque os '+falta.length+' itens e toque em Selecionar';
+    if(aviso) aviso(t);
+    return escolherIds(falta.map(function(x){ return x.id; }), 'M'+t.slice(1)).then(function(docs){
+      var ok={}; docs.forEach(function(d){ ok[d.id]=1; });
+      falta=falta.filter(function(x){ if(ok[x.id]) feitos.push(x.id); return !ok[x.id]; });
+    });
+  }).then(function(){
+    var n=falta.length;
+    return falta.reduce(function(p, x, i){
+      return p.then(function(parou){
+        if(parou) return true;
+        var t=(n>1?'Falta '+(i+1)+' de '+n+': ':'Falta 1: ')+'toque em '+x.nome+' e em Selecionar';
+        if(aviso) aviso(t);
+        return escolher({titulo:t, ids:[x.id], pastas:!!x.pasta}).then(function(docs){
+          if(docs.some(function(d){ return d.id===x.id; })){ feitos.push(x.id); return false; }
+          return true;
+        });
+      });
+    }, Promise.resolve(false));
+  }).then(function(){ return feitos; });
+}
+function itensRaiz(ids){   // vêm em pares: planilha, pasta de fotos
+  return ids.map(function(id, i){ return i%2 ? {id:id, nome:'a pasta de fotos', pasta:true} : {id:id, nome:'a planilha da equipe'}; });
+}
 /* seletor do Google já filtrado nos itens do convite */
 function escolherIds(ids, titulo){
   return libPicker().then(function(){
     return new Promise(function(res){
       var gp=google.picker, v=new gp.DocsView(gp.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true);
       if(typeof v.setFileIds==='function') v.setFileIds(ids.join(','));
+      if(typeof v.setMode==='function' && gp.DocsViewMode) v.setMode(gp.DocsViewMode.LIST);   // linhas pequenas: cabe tudo na tela
       new gp.PickerBuilder().setAppId(APP_ID).setOAuthToken(tok).setDeveloperKey(API_KEY)
         .setLocale('pt-BR').setTitle(titulo).addView(v).enableFeature(gp.Feature.MULTISELECT_ENABLED)
         .setCallback(function(d){
@@ -13873,15 +13911,13 @@ function escolherIds(ids, titulo){
     });
   });
 }
-function aceitarConvite(cv){
+function aceitarConvite(cv, aviso){
   return token(true).then(function(){ return quem(); }).then(function(){
-    return escolherIds([cv.p, cv.c, cv.f].concat(String(cv.r||'').split(',')).filter(Boolean), 'Marque TODOS os itens do ensaio e toque em Selecionar');
-  }).then(function(docs){
-    var ids=docs.map(function(d){ return d.id; });
-    if(ids.indexOf(cv.p)<0){
-      throw new Error(docs.length ? 'faltou marcar o pacote do ensaio (arquivo pacote_equipe…). Tente de novo e marque todos os itens.' :
-        'a janela do Google foi fechada ou veio vazia. Se veio vazia, a conta '+(ST.conta||'usada')+' ainda não recebeu acesso: peça ao pesquisador para dar acesso a este e-mail.');
-    }
+    var it=[{id:cv.p, nome:'o arquivo do ensaio (pacote…)'}].concat(itensRaiz(String(cv.r||'').split(',').filter(Boolean)));
+    if(cv.c) it.push({id:cv.c, nome:'a pasta de coletas', pasta:true}); if(cv.f) it.push({id:cv.f, nome:'a pasta de fotos', pasta:true});
+    return liberarItens(it, aviso);
+  }).then(function(ids){
+    if(ids.indexOf(cv.p)<0) throw new Error('faltou liberar o arquivo do ensaio. Toque de novo no botão para continuar de onde parou. Se a janela do Google veio vazia, a conta '+(ST.conta||'usada')+' não é a que recebeu o convite.');
     return baixarTxt(cv.p).then(function(t){
       var o; try{ o=JSON.parse(t); }catch(e){ throw new Error('o arquivo do convite não é um pacote válido'); }
       if(o.formato!=='agrolayout-pacote-equipe') throw new Error('o arquivo do convite não é um pacote de equipe do AgroLayout');
@@ -13907,7 +13943,7 @@ function mostrarConvite(){
     '<div class="agx-card cur"><div class="agx-nm">📁 '+esc(cv.n||'Ensaio')+'</div></div>'+
     (amb!=='web'?'<div class="gd-warn">'+esc(avisoAmb())+'</div>':'')+
     '<div class="gd-st" style="line-height:1.6">1. Entre com a conta Google que o pesquisador cadastrou.<br>'+
-      '2. Na janela do Google, marque <b>todos</b> os itens que aparecem e toque em <b>Selecionar</b>.<br>'+
+      '2. Na janela do Google, marque todos os itens da lista (o ensaio, a planilha e a pasta de fotos) e toque em <b>Selecionar</b>. Se só conseguir marcar um, tudo bem: o app abre outra janela para os que faltarem.<br>'+
       'Pronto: o ensaio abre aqui e você já pode lançar dados, mesmo sem internet no campo.</div>'+
     (ST.conta?'<div class="agx-note">Conta já usada neste aparelho: <b>'+esc(ST.conta)+'</b></div>':'')+
     '<div class="gd-row"><button class="agx-btn pri" id="gd-cv-ir"'+(amb!=='web'?' disabled':'')+'>Entrar com Google e abrir o ensaio</button></div>'+
@@ -13919,7 +13955,7 @@ function mostrarConvite(){
   bg.querySelector('#gd-cv-desc').onclick=function(){ if(!confirm('Descartar este convite?')) return; try{ localStorage.removeItem(CVKEY); }catch(e){} var m=$('gd-modal'); if(m) m.classList.remove('on'); };
   bg.querySelector('#gd-cv-ir').onclick=function(){
     var bt=this;
-    ocupado(bt, 'Abrindo o Google…', aceitarConvite(cv)).then(function(r){
+    ocupado(bt, 'Abrindo o Google…', aceitarConvite(cv, function(t){ st.innerHTML='<b>Janela do Google</b> '+esc(t); })).then(function(r){
       var m=$('gd-modal'); if(m) m.classList.remove('on');
       msg('✓ Ensaio aberto'+(r.coletas?'. Você já está na planilha da equipe: dá sequência ao que os outros lançaram':r.raiz?'. Falta liberar a planilha: toque em 📂 no topo':''), null, 7000);
       mostrar();
@@ -13961,7 +13997,7 @@ function convidarPessoa(email, expIds){
       var L=linkPessoa(rec, email);
       var texto='Convite para lançar dados no AgroLayout: '+(L.nomes.length>1?'experimentos ':'experimento ')+L.nomes.join(', ')+'.\n\n'+
         'Abra este link no Chrome do celular (não use o botão "Abrir" do Google abaixo):\n'+L.link+'\n\n'+
-        'Depois toque em "Entrar com Google" com este e-mail ('+email+'), marque TODOS os itens e toque em Selecionar. '+
+        'Depois toque em "Entrar com Google" com este e-mail ('+email+'). Marque todos os itens da lista e toque em Selecionar; se só der para marcar um, o app pede os outros em seguida. '+
         'O ensaio fica no celular e funciona sem internet no campo.';
       return darAcesso(f.id, email, 'reader', true, texto)
         .then(function(){ return expIds.reduce(function(p, x){
@@ -14002,7 +14038,7 @@ function enviarConvitePessoa(rec, email){
   var txt='Convite para lançar dados no AgroLayout: '+(L.nomes.length>1?'experimentos ':'experimento ')+L.nomes.join(', ')+'.\n\n'+
     '1. Abra o link no Chrome do celular\n'+
     '2. Toque em "Entrar com Google" com o e-mail '+email+'\n'+
-    '3. Na janela do Google, marque os itens e toque em Selecionar\n\n'+L.link;
+    '3. Marque todos os itens da lista e toque em Selecionar (se só der para marcar um, o app pede os outros em seguida)\n\n'+L.link;
   if(navigator.share){ navigator.share({title:'Convite AgroLayout', text:txt}).catch(function(){}); return; }
   window.open('https://wa.me/?text='+qs(txt), '_blank');
 }
