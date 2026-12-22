@@ -9,6 +9,11 @@
 <meta name="theme-color" content="#3fb950">
 <link rel="manifest" href="./manifest.json">
 <title>AgroLayout</title>
+<meta name="description" content="Croquis, caderno de campo e coleta de dados de ensaios agrícolas.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="AgroLayout">
+<meta property="og:title" content="AgroLayout · toque para abrir">
+<meta property="og:description" content="Croquis, caderno de campo e coleta de dados de ensaios agrícolas.">
+<meta property="og:image" content="https://rodrigodanielrs-prog.github.io/Agrolyaut-/icon-512-any.png">
 <style>/* required styles */
 
 .leaflet-pane,
@@ -840,6 +845,7 @@ body.coletando .toast{bottom:auto;top:10px}
 .cv-card{margin-bottom:14px;padding:8px 10px;border:1px solid transparent;border-radius:8px}.cv-card.alvo{border-color:var(--grn);background:rgba(63,185,80,.07)}
 .cv-notas{display:flex;flex-wrap:wrap;gap:6px}.cv-notas button{flex:1 0 17%;min-width:50px;min-height:50px!important;font-size:20px;font-weight:700;border-radius:8px;border:1px solid var(--bord);background:var(--card);color:var(--txt)}
 .cv-notas button.on{background:var(--grn);color:#07090a;border-color:var(--grn)}.cv-notas.trav{opacity:.6}
+.var-esc{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:11px;color:var(--mut);margin-top:3px}.var-esc input{background:var(--bg);border:1px solid var(--bord);color:var(--txt);border-radius:4px;padding:3px 4px;font-size:11px}.var-esc input[type=number]{width:44px}.var-esc .var-leg{flex:1 0 100%;box-sizing:border-box}
 .cv-msg{font-size:13px;font-weight:700;min-height:0;margin-top:4px}.cv-leit{display:flex;gap:6px;overflow-x:auto;margin-bottom:6px}
 .cv-leit button,.cv-nova{font-size:13px;padding:4px 12px;border-radius:20px;border:1px solid var(--bord);background:var(--card);color:var(--txt);white-space:nowrap}.cv-leit button.on{border-color:var(--grn);color:var(--grn)}.cv-nova{margin-top:8px;border-style:dashed;color:var(--grn)}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -1173,7 +1179,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo" title="Versão 70">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v70</small></div>
+    <div class="logo" title="Versão 71">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v71</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -1310,17 +1316,21 @@ body.sol .nav-next{color:#fff!important}
         <div class="add-form">
           <input type="text" id="v-name" placeholder="Nome da variável">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
-            <input type="text" id="v-unit" placeholder="Unidade (cm, %)">
-            <select id="v-tipo">
-              <option value="uni">Único</option>
-              <option value="sub">Sub-amostras</option>
+            <select id="v-tipo" onchange="vFormaMudou()" title="Como esta variável é avaliada">
+              <option value="uni">Valor medido</option>
+              <option value="nota">Nota (escala, ex.: 1 a 9)</option>
+              <option value="pct">Porcentagem (0 a 100%)</option>
+              <option value="sub">Sub-amostras (média)</option>
               <option value="data">Data (fenologia)</option>
               <option value="txt">Texto</option>
               <option value="cob">Cobertura verde (foto)</option>
             </select>
+            <input type="text" id="v-unit" placeholder="Unidade (cm, g)">
+            <div id="v-esc" style="display:none;align-items:center;gap:4px;font-size:11px;color:var(--mut)">de <input type="number" id="v-esc-a" value="1" min="0" style="min-width:0"> a <input type="number" id="v-esc-b" value="9" min="1" style="min-width:0"></div>
           </div>
-          <input type="number" id="v-sub" value="1" min="1" max="20" placeholder="Nº sub-amostras (ou nº de fotos)">
-          <div style="font-size:9px;color:var(--mut);line-height:1.4;margin-top:-2px">📷 <b>Cobertura verde (foto)</b>: na coleta, o botão abre a câmera e o app calcula o % de cobertura (Patrignani &amp; Ochsner, 2015). Para ler em várias datas, crie uma variável por leitura (ex.: Cobertura 1 – 15 DAE).</div>
+          <input type="text" id="v-leg" style="display:none" placeholder="Legenda (opcional). Ex.: 1 = sem sintoma; 9 = planta morta">
+          <label id="v-sub-box" style="display:none;align-items:center;gap:6px;font-size:11px;color:var(--mut)"><span id="v-sub-lbl" style="flex:1">Valores por parcela (vira média)</span><input type="number" id="v-sub" value="1" min="1" max="20" style="width:64px;flex:none"></label>
+          <div id="v-cob-dica" style="display:none;font-size:9px;color:var(--mut);line-height:1.4;margin-top:-2px">📷 <b>Cobertura verde (foto)</b>: na coleta, o botão abre a câmera e o app calcula o % de cobertura (Patrignani &amp; Ochsner, 2015). Para ler em várias datas, crie uma variável por leitura (ex.: Cobertura 1 – 15 DAE).</div>
           <label id="v-soexp-box" style="display:none;align-items:center;gap:6px;font-size:11px;color:var(--mut);cursor:pointer">
             <input type="checkbox" id="v-soexp" style="width:auto;margin:0"><span id="v-soexp-lbl">Só para este experimento</span>
           </label>
@@ -5965,7 +5975,7 @@ function renderVars(){
     return;
   }
   el.innerHTML=lista.map(function(v){
-    var ex=_expsDaVar(v.id), rod='';
+    var ex=_expsDaVar(v.id), rod='', fm=varForma(v), esc=fm==='nota'?varEscala(v):null;
     if(v.guia){
       var avE=exp&&exp.guia&&exp.guia.av&&exp.guia.av[v.id], cod=(avE&&avE.cod)||v.cod||'';
       var outros=exp?ex.filter(function(n){ return n!==exp.name; }):ex;
@@ -5978,27 +5988,66 @@ function renderVars(){
       rod='🌐 Vale para todos os experimentos'+
         (exp?' · <a href="#" onclick="varEscopo('+v.id+',\'so\');return false" style="color:var(--grn)">só para '+xe(exp.name)+'</a>':'');
     }
-    return '<div class="var-item"'+((rod||v.tipo==='cob')?' style="flex-wrap:wrap"':'')+'>'+
+    return '<div class="var-item"'+((rod||v.tipo==='cob'||fm==='nota'||fm==='pct')?' style="flex-wrap:wrap"':'')+'>'+
       '<input class="var-name" type="text" value="'+qa(v.name)+'" onchange="updVar('+v.id+',\'name\',this.value)">'+
       '<div class="var-meta">'+
         '<input class="var-unit" type="text" value="'+qa(v.unit)+'" placeholder="unid." onchange="updVar('+v.id+',\'unit\',this.value)">'+
-        '<select class="var-tipo" onchange="updVar('+v.id+',\'tipo\',this.value)">'+
-          '<option value="uni"'+(v.tipo==='uni'?' selected':'')+'>Único</option>'+
-          '<option value="sub"'+(v.tipo==='sub'?' selected':'')+'>Sub-amostras</option>'+
+        '<select class="var-tipo" onchange="updForma('+v.id+',this.value)">'+
+          '<option value="uni"'+(fm==='uni'?' selected':'')+'>Valor medido</option>'+
+          '<option value="nota"'+(fm==='nota'?' selected':'')+'>Nota (escala)</option>'+
+          '<option value="pct"'+(fm==='pct'?' selected':'')+'>Porcentagem</option>'+
+          '<option value="sub"'+(fm==='sub'?' selected':'')+'>Sub-amostras</option>'+
           '<option value="data"'+(v.tipo==='data'?' selected':'')+'>Data</option>'+
           '<option value="txt"'+(v.tipo==='txt'?' selected':'')+'>Texto</option>'+
           '<option value="cob"'+(v.tipo==='cob'?' selected':'')+'>Cobertura (foto)</option>'+
         '</select>'+
-        (v.tipo==='sub'?'<input class="var-sub" type="number" value="'+v.sub+'" min="1" max="20" onchange="updVar('+v.id+',\'sub\',parseInt(this.value))" title="Nº sub-amostras">':'')+
+        (fm==='sub'?'<input class="var-sub" type="number" value="'+v.sub+'" min="1" max="20" onchange="updVar('+v.id+',\'sub\',parseInt(this.value))" title="Nº sub-amostras">':'')+
         (v.tipo==='cob'?'<input class="var-sub" type="number" value="'+(v.sub||1)+'" min="1" max="10" onchange="updVar('+v.id+',\'sub\',Math.max(1,parseInt(this.value)||1))" title="Nº de fotos por parcela (a média vira o valor da parcela)">':'')+
       '</div>'+
       '<button class="del-btn" onclick="delVar('+v.id+')" title="'+(exp?'Tirar deste experimento':'Excluir do projeto')+'">✕</button>'+
       (v.tipo==='cob'&&window.cobParTxt?'<div style="flex-basis:100%;font-size:9px;margin-top:2px"><a href="#" onclick="cobAjustes('+v.id+');return false" style="color:var(--grn)">⚙ Ajuste: '+xe(cobParTxt(v))+'</a>'+((v.sub||1)>1?' <span style="color:var(--mut)">· '+v.sub+' fotos por parcela</span>':'')+'</div>':'')+
+      (fm==='nota'||fm==='pct'?'<div class="var-esc">'+
+        (esc?'Nota de <input type="number" min="0" value="'+esc[0]+'" onchange="updEscala('+v.id+',this.value,null)"> a <input type="number" min="1" value="'+esc[1]+'" onchange="updEscala('+v.id+',null,this.value)">':'0 a 100%')+
+        ' · <input type="number" min="1" max="20" value="'+_nsubVar(v)+'" onchange="updVezes('+v.id+',this.value)"> por parcela'+
+        (esc||v.leg?'<input type="text" class="var-leg" value="'+qa(v.leg||'')+'" placeholder="Legenda (opcional). Ex.: 1 = sem sintoma; 9 = planta morta" onchange="updVar('+v.id+',\'leg\',this.value.trim())">':'')+'</div>':'')+
       (rod?'<div style="flex-basis:100%;font-size:9px;color:var(--mut);margin-top:2px">'+rod+'</div>':'')+
       '</div>';
   }).join('');
 }
 
+/* (v71) forma de avaliar: valor medido, nota numa escala ou porcentagem. A escala mora na unidade ("nota 1 a 9", "%"),
+   que já acompanha a variável no pacote, na planilha e no que vem do Guia de Ensaios. */
+function varForma(v){ if(v.tipo!=='uni'&&v.tipo!=='sub') return v.tipo; if(varEscala(v)) return 'nota'; return (v.unit||'').trim()==='%' ? 'pct' : v.tipo; }
+function _varParcelas(id){ var d=coletaLoad(), n=0; Object.keys(d).forEach(function(pk){ if(Object.keys(d[pk]).some(function(k){ return k.split('#')[0]===String(id) && _temVal(d[pk][k]); })) n++; }); return n; }
+function _varMudaComDados(v){ var n=_varParcelas(v.id); return !n || confirm('"'+v.name+'" já tem dados em '+n+' parcela(s).\n\nOs valores lançados NÃO são convertidos para a nova forma de avaliar. Se a avaliação é outra, o melhor é criar uma variável nova.\n\nMudar mesmo assim?'); }
+function updForma(id,val){
+  var v=vars.find(function(x){ return x.id===id; }); if(!v) return;
+  var old=varForma(v); if(old===val) return;
+  if(!_varMudaComDados(v)){ renderVars(); return; }
+  if(val==='nota'||val==='pct'){ v.unit=val==='nota'?'nota 1 a 9':'%'; if(v.tipo!=='sub'||!(v.sub>1)){ v.tipo='uni'; v.sub=1; } }
+  else { if(old==='nota'||(old==='pct'&&val!=='cob')) v.unit=''; if(val==='sub'&&!(v.sub>1)) v.sub=10; v.tipo=val; delete v.leg; }
+  updVar(id,'tipo',v.tipo);
+}
+function updEscala(id,a,b){
+  var v=vars.find(function(x){ return x.id===id; }), e=v&&varEscala(v); if(!e) return;
+  a=a==null?e[0]:parseInt(a,10); b=b==null?e[1]:parseInt(b,10);
+  if(!(a>=0&&b>a)){ toast('A escala precisa ir de um número menor para um maior','ty'); renderVars(); return; }
+  if(!_varMudaComDados(v)){ renderVars(); return; }
+  updVar(id,'unit','nota '+a+' a '+b);
+}
+function updVezes(id,n){
+  var v=vars.find(function(x){ return x.id===id; }); if(!v) return;
+  n=Math.min(20,Math.max(1,parseInt(n,10)||1));
+  if((n>1)!==(_nsubVar(v)>1) && !_varMudaComDados(v)){ renderVars(); return; }
+  v.sub=n; updVar(id,'tipo',n>1?'sub':'uni');
+}
+function vFormaMudou(){
+  var f=document.getElementById('v-tipo').value, m=function(id,on,d){ document.getElementById(id).style.display=on?(d||''):'none'; };
+  m('v-unit',f==='uni'||f==='sub'); m('v-esc',f==='nota','flex'); m('v-leg',f==='nota'||f==='pct'); m('v-cob-dica',f==='cob');
+  m('v-sub-box',f==='nota'||f==='pct'||f==='sub'||f==='cob','flex');
+  document.getElementById('v-sub').value=f==='sub'?'10':'1';
+  document.getElementById('v-sub-lbl').textContent=f==='cob'?'Fotos por parcela (vira média)':f==='nota'?'Notas por parcela (mais de 1 vira média)':f==='pct'?'Leituras por parcela (mais de 1 vira média)':'Sub-amostras por parcela (vira média)';
+}
 function updVar(id,key,val){var v=vars.find(function(x){return x.id===id;});if(v){v[key]=val;
   if(key==='tipo'&&val==='cob'){ if(!v.cob) v.cob={rg:.95,bg:.95,eg:20,ruido:false}; if(!v.unit) v.unit='%'; if(!(v.sub>=1)) v.sub=1; }   // (v62)
   renderVars();autoSaveProject();}}
@@ -6041,19 +6090,28 @@ function varEscopo(id,modo){
 }
 function addVar(){
   var nm=document.getElementById('v-name').value.trim();
-  if(nm) snapshotState();
   if(!nm){toast('Digite o nome','ty');return;}
+  var fm=document.getElementById('v-tipo').value, un=document.getElementById('v-unit').value.trim(), leg='';   // (v71) nota ou porcentagem
+  var ns=Math.min(20,Math.max(1,parseInt(document.getElementById('v-sub').value,10)||1)), tp=fm;
+  if(fm==='nota'||fm==='pct'){
+    var ea=parseInt(document.getElementById('v-esc-a').value,10), eb=parseInt(document.getElementById('v-esc-b').value,10);
+    if(fm==='nota'&&!(ea>=0&&eb>ea)){ toast('A escala precisa ir de um número menor para um maior','ty'); return; }
+    un=fm==='nota'?'nota '+ea+' a '+eb:'%'; tp=ns>1?'sub':'uni'; leg=document.getElementById('v-leg').value.trim();
+  } else if(fm==='uni'||fm==='data'||fm==='txt'){ ns=1; if(fm!=='uni') un=''; }
+  else if(fm==='cob') un='%';
+  snapshotState();
   var _e=_varsExpAtual(), _ck=document.getElementById('v-soexp'), _so=!!(_e&&_ck&&_ck.checked&&document.getElementById('v-soexp-box').style.display!=='none');
   var nv={id:nextVarId++,name:nm,
-    unit:document.getElementById('v-unit').value.trim(),
-    sub:(document.getElementById('v-tipo').value==='data'?1:(parseInt(document.getElementById('v-sub').value)||1)),
-    tipo:document.getElementById('v-tipo').value};
+    unit:un, sub:ns, tipo:tp};
+  if(leg) nv.leg=leg;
   if(nv.tipo==='cob'){ nv.cob={rg:.95,bg:.95,eg:20,ruido:false}; if(!nv.unit) nv.unit='%'; if(nv.sub>10) nv.sub=10; }   // (v62) cobertura verde por foto
   if(_so) nv.soExps=[_e.id];
   vars.push(nv);
   document.getElementById('v-name').value='';
   document.getElementById('v-unit').value='';
-  document.getElementById('v-sub').value='1';
+  document.getElementById('v-leg').value='';
+  document.getElementById('v-esc-a').value='1'; document.getElementById('v-esc-b').value='9';
+  vFormaMudou();
   renderVars();
   autoSaveProject();
   _dirtyFlag = true;
@@ -8302,7 +8360,7 @@ function coletaNovaLeitura(baseId){
   delete _leitAtiva[exp.id+'|'+b.id]; _coletaFoco[exp.id]=b.id+'#'+h; _coletaUlt=''; coletaRender();
 }
 /* escala de notas: "nota 1 a 9" → [1,9] */
-function varEscala(v){ var t=(v.unit||'')+' '+((v._b||v).name||''); if(!/nota|escala/i.test(t)) return null; var m=t.match(/(\d+)\s*(?:a|até|-|–)\s*(\d+)/i); return m && +m[2]>+m[1] ? [+m[1],+m[2]] : null; }
+function varEscala(v){ if(v.tipo==='data'||v.tipo==='txt'||(v.unit||'').trim()==='%') return null; var t=(v.unit||'')+' '+((v._b||v).name||''); if(!/nota|escala/i.test(t)) return null; var m=t.match(/(\d+)\s*(?:a|até|-|–)\s*(\d+)/i); return m && +m[2]>+m[1] ? [+m[1],+m[2]] : null; }
 /* confere um valor: erro não salva; aviso só alerta */
 function coletaConfere(exp, v, txt, dados){
   txt=String(txt==null?'':txt).trim(); if(!txt || v.tipo==='txt') return {};
@@ -8546,6 +8604,7 @@ function coletaRender(){
     html += '<div style="font-size:14px;color:var(--grn);font-weight:700;margin-bottom:4px">'+
       xe(vr.name) + (vr.unit ? ' <span style="color:var(--mut);font-weight:400">('+xe(vr.unit)+')</span>' : '') +
       '</div>';
+    if(vr.leg) html += '<div style="font-size:12px;color:var(--mut);margin:-2px 0 6px;line-height:1.35">'+xe(vr.leg)+'</div>';
     if(_av){
       var _dp=_av.prev?_av.prev.split('-'):null;
       html += '<div style="font-size:10px;color:var(--mut);margin:-2px 0 5px">'+
@@ -11458,7 +11517,7 @@ window.eqRotearArquivo=function(obj, nome){
 
 /* ───────────── modo colaborador: croqui travado ───────────── */
 var BLOQ=['startTool','addExp','deleteExp','duplicateExp','novoSorteio','doRandomize','setSemente','onField','onFieldN','onFieldF',
-  'onAngle','onExpName','onTratName','addVar','updVar','delVar','varEscopo','deleteArea','saveArea','editArea','importGJ','blMover','blGirar',
+  'onAngle','onExpName','onTratName','addVar','updVar','updForma','updEscala','updVezes','delVar','varEscopo','deleteArea','saveArea','editArea','importGJ','blMover','blGirar',
   'trMover','trGirar','trJuntar','trTirarCarreador','trArranjo','encaixarNoTalhao','ordemAplicar','importarGuia','abrirSorteioModal',
   'aplicarSorteioManual','limparSorteioManual','onFatA','onFatB','abrirFatNomes','aplicarFatNomes','onPartesN','onPartesTam',
   'undo','usarModelo','toggleB1','_blArrastar','_trArrastar'];
@@ -12736,11 +12795,33 @@ function enxuto(pkg){
 }
 function linkDe(tipo, obj){ return comprimir(JSON.stringify(obj)).then(function(u){ var d=b64u(u); return SITE_LINK+'#'+tipo+'='+d.length+'.'+d; }); }
 /* manda o texto com o link pelo compartilhar do celular (WhatsApp); sem ele, abre o WhatsApp Web */
-function compartilharLink(titulo, texto, link){
-  var txt=texto+'\n\n'+link;
-  if(navigator.share) return navigator.share({title:titulo, text:txt}).then(function(){ return 'compartilhado'; }, function(e){ return (e && e.name==='AbortError') ? 'cancelado' : copiarLink(txt); });
-  window.open('https://wa.me/?text='+encodeURIComponent(txt), '_blank'); return Promise.resolve('compartilhado');
+function compartilharLink(titulo, texto, link){ return telaLink({titulo:titulo, antes:texto, link:link}); }
+/* (v71) tela do convite: o link vai pronto para tocar, por WhatsApp ou e-mail. o:{titulo, antes, depois, link, email} */
+function telaLink(o){
+  var txt=o.antes+'\n\n👉 Toque para abrir:\n'+o.link+(o.depois?'\n\n'+o.depois:'');
+  var old=$('lk-modal'); if(old) old.remove();
+  var bg=document.createElement('div'); bg.id='lk-modal'; bg.className='agx-bg on'; bg.style.zIndex=100000;
+  bg.innerHTML='<div class="agx-box"><div class="agx-hd"><b>'+esc(o.titulo)+'</b><button class="agx-x" data-l="x">✕</button></div>'+
+    '<div class="agx-sec"><div style="font-size:12px;line-height:1.5;white-space:pre-line;margin-bottom:8px">'+esc(o.antes)+'</div>'+
+    '<a href="'+esc(o.link)+'" target="_blank" rel="noopener" style="display:block;color:#64b5f6;font-size:12px;word-break:break-all;max-height:54px;overflow:hidden;margin-bottom:10px">'+esc(o.link)+'</a>'+
+    '<a class="agx-btn pri" data-l="ok" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(txt)+'" style="display:block;text-align:center;text-decoration:none;margin-bottom:6px">📲 Mandar pelo WhatsApp</a>'+
+    '<a class="agx-btn" data-l="ok" href="mailto:'+encodeURIComponent(o.email||'').replace(/%40/g,'@')+'?subject='+encodeURIComponent(o.titulo)+'&body='+encodeURIComponent(txt.replace(/\n/g,'\r\n'))+'" style="display:block;text-align:center;text-decoration:none;margin-bottom:6px">✉️ Mandar por e-mail</a>'+
+    '<button class="agx-btn" data-l="cp" style="width:100%;margin-bottom:6px">🔗 Copiar só o link</button>'+
+    (navigator.share?'<button class="agx-btn" data-l="sh" style="width:100%">Outro aplicativo…</button>':'')+
+    '<div class="agx-note">No WhatsApp, a pessoa só consegue tocar no link se tiver o seu número salvo ou responder à mensagem. É uma proteção do próprio WhatsApp.</div></div></div>';
+  document.body.appendChild(bg);
+  return new Promise(function(fim){
+    var ja=''; function fecha(r){ bg.remove(); fim(ja||r); }
+    bg.onclick=function(e){
+      var k=e.target===bg ? 'x' : ((e.target.closest('[data-l]')||{getAttribute:function(){ return ''; }}).getAttribute('data-l'));
+      if(k==='x') fecha('cancelado');
+      else if(k==='ok') setTimeout(function(){ fecha('compartilhado'); }, 300);
+      else if(k==='cp') copiarLink(o.link).then(function(){ ja='copiado'; });
+      else if(k==='sh') navigator.share({title:o.titulo, text:o.antes+(o.depois?'\n\n'+o.depois:''), url:o.link}).then(function(){ fecha('compartilhado'); }, function(){});   // o link vai no campo próprio, e não como texto
+    };
+  });
 }
+window.telaLink=telaLink;
 function copiarLink(txt){
   if(navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(txt).then(function(){ msg('✓ Link copiado: cole no WhatsApp', null, 5000); return 'copiado'; }, function(){ prompt('Copie e cole no WhatsApp:', txt); return 'copiado'; });
   prompt('Copie e cole no WhatsApp:', txt); return Promise.resolve('copiado');
@@ -13067,6 +13148,59 @@ function baixarTxt(id){ return api('GET', API+'/files/'+id+'?alt=media', null, n
 function darAcesso(id, email, papelDrive, avisar, mensagem){
   return api('POST', API+'/files/'+id+'/permissions?sendNotificationEmail='+(avisar?'true':'false')+(avisar&&mensagem?'&emailMessage='+qs(mensagem):'')+'&fields=id',
     JSON.stringify({type:'user', role:papelDrive, emailAddress:email}), 'application/json');
+}
+/* (v71) tirar o acesso: só mexe na permissão da pessoa; nenhum arquivo e nenhum lançamento é apagado */
+function mesmoEmail(a, b){ var n=function(x){ x=String(x||'').trim().toLowerCase().split('@'); if(/^(gmail|googlemail)\.com$/.test(x[1]||'')){ x[0]=x[0].split('+')[0].replace(/\./g,''); x[1]='gmail.com'; } return x.join('@'); }; return !!a && n(a)===n(b); }
+function permsDe(id, email){ return acessos(id).catch(function(e){ if(e.status===404) return []; throw e; }).then(function(L){ return L.filter(function(x){ return x.type==='user' && x.role!=='owner' && mesmoEmail(x.emailAddress, email); }); }); }
+function tirarDe(id, email){
+  return permsDe(id, email).then(function(L){
+    return L.reduce(function(p, x){ return p.then(function(){ return api('DELETE', API+'/files/'+id+'/permissions/'+qs(x.id)); }).catch(function(e){ if(e.status!==404) console.warn('tirar acesso', id, e); }); }, Promise.resolve());
+  });
+}
+function pacotesDaPasta(rec){ return rec.sub && rec.sub.projeto ? filhos(rec.sub.projeto, "name contains 'pacote_'") : Promise.resolve([]); }
+/* expId: tira só daquele experimento; sem expId: tira de tudo deste mapa */
+function tirarPessoa(email, expId){
+  var rec=lig(); if(!rec) return Promise.reject(new Error('este mapa não está ligado ao Drive'));
+  var ck=Object.keys(rec.convites||{}).filter(function(k){ return mesmoEmail(k, email); })[0], cv=ck?rec.convites[ck]:null, R=rec.raiz||{};
+  if(expId!=null && cv && (cv.exps||[]).filter(function(x){ return x!==expId; }).length===0) expId=null;
+  return token(true).then(function(){ return window.gdSincronizar(); }).catch(function(e){ if(!tokOk()) throw e; console.warn('antes de tirar o acesso', e); })   // traz antes o que a pessoa já mandou
+  .then(function(){ return expId!=null ? [] : pacotesDaPasta(rec); }).then(function(P){
+    var ids=[];
+    if(expId!=null){ if(R[expId]) ids.push(R[expId].file, R[expId].fotos); }
+    else {
+      ids.push(rec.pasta); Object.keys(rec.sub||{}).forEach(function(k){ ids.push(rec.sub[k]); });
+      Object.keys(R).forEach(function(x){ ids.push(R[x].file, R[x].fotos); });
+      if(cv) ids.push(cv.file, cv.coletas);
+      P.forEach(function(f){ ids.push(f.id); });
+    }
+    ids=ids.filter(function(x, i){ return x && ids.indexOf(x)===i; });
+    return ids.reduce(function(p, id){ return p.then(function(){ return tirarDe(id, email); }); }, Promise.resolve())
+      .then(function(){ return Promise.all(ids.map(function(id){ return permsDe(id, email); })); });   // confere no Drive se saiu mesmo
+  }).then(function(L){
+    var resta=L.filter(function(x){ return x.length; }).length;
+    if(resta) throw new Error(email+' ainda tem acesso a '+resta+' item(ns). Tente de novo; se continuar, abra a pasta no Drive → Compartilhar');
+    if(!cv) return;
+    if(expId==null){ delete rec.convites[ck]; gravar(); return; }
+    cv.exps=cv.exps.filter(function(x){ return x!==expId; }); gravar();
+    return sub(rec,'projeto').then(function(pid){ return enviar(nomePacotePessoa(ck), new Blob([JSON.stringify(pacotePessoa(cv.exps, ck, cv.coletas, cv.raiz ? R : null))], {type:'application/json'}), pid, cv.file); });
+  });
+}
+function pedirTirar(bt, email, expId){
+  var e=expId!=null ? (window.exps||[]).filter(function(x){ return x.id===expId; })[0] : null, onde=expId!=null ? '"'+(e?e.name:'experimento')+'"' : 'todos os experimentos deste mapa';
+  if(!confirm('Tirar o acesso de '+email+' a '+onde+'?\n\n• A pessoa deixa de abrir a planilha da equipe e as fotos no Drive.\n• O que ela já lançou continua na planilha e no seu mapa.\n• O que estiver só no celular dela, sem ter subido, não chega mais.\n\nPara devolver o acesso, é só convidar de novo.')) return;
+  ocupado(bt, 'Tirando…', tirarPessoa(email, expId)).then(function(){ msg('✓ '+email+' não tem mais acesso a '+onde, null, 6000); abrirPainel(true); }).catch(falha);
+}
+/* quem tem acesso de verdade, lido do Drive (vale também para convites feitos em outro aparelho) */
+function quemTem(){
+  var rec=lig(), R=rec.raiz||{}, G={};
+  return token(true).then(function(){ return pacotesDaPasta(rec); }).then(function(P){
+    var A=[[rec.pasta,'pasta inteira']]; if(rec.sub){ A.push([rec.sub.coletas,'Coletas da equipe'],[rec.sub.fotos,'Fotos']); }
+    Object.keys(R).forEach(function(x){ var e=(window.exps||[]).filter(function(y){ return String(y.id)===x; })[0], n=e?e.name:'Exp '+x; A.push([R[x].file,n],[R[x].fotos,n]); });
+    P.forEach(function(f){ A.push([f.id,'']); });
+    return Promise.all(A.filter(function(a){ return a[0]; }).map(function(a){ return acessos(a[0]).catch(function(e){ if(e.status===404) return []; throw e; }).then(function(L){
+      L.forEach(function(x){ if(x.type!=='user'||!x.emailAddress) return; var g=G[x.emailAddress]=G[x.emailAddress]||{email:x.emailAddress, nome:x.displayName||'', dono:false, itens:[]}; if(x.role==='owner') g.dono=true; if(a[1]&&g.itens.indexOf(a[1])<0) g.itens.push(a[1]); });
+    }); }));
+  }).then(function(){ return Object.keys(G).map(function(k){ return G[k]; }).sort(function(a,b){ return (b.dono?1:0)-(a.dono?1:0) || a.email.localeCompare(b.email); }); });
 }
 function acessos(id){ return api('GET', API+'/files/'+id+'/permissions?fields='+qs('permissions(id,emailAddress,role,displayName,type)')).then(function(r){ return (r && r.permissions) || []; }); }
 
@@ -13430,9 +13564,10 @@ function compartilharEquipe(emails){
 
 /* ───────────── (v64) planilha raiz da equipe ───────────── */
 var XL='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-function idsRaiz(c){ var a=[]; Object.keys(c.raiz||{}).forEach(function(x){ a.push(c.raiz[x].file, c.raiz[x].fotos); }); return a.filter(Boolean); }
-function raizLiberada(c){ var k=Object.keys(c.raiz||{}); return !!k.length && k.every(function(x){ return c.raiz[x].ok && c.raiz[x].fok; }); }
-function marcarRaiz(c, ids){ Object.keys(c.raiz||{}).forEach(function(x){ var r=c.raiz[x]; if(ids.indexOf(r.file)>=0) r.ok=true; if(ids.indexOf(r.fotos)>=0) r.fok=true; }); gravar(); }
+function comAcesso(c){ return Object.keys((c&&c.raiz)||{}).filter(function(x){ return !c.raiz[x].sem; }); }   // (v71) sem: o pesquisador tirou o acesso
+function idsRaiz(c){ var a=[], k=comAcesso(c); (k.length?k:Object.keys(c.raiz||{})).forEach(function(x){ a.push(c.raiz[x].file, c.raiz[x].fotos); }); return a.filter(Boolean); }
+function raizLiberada(c){ var k=comAcesso(c); return !!k.length && k.every(function(x){ return c.raiz[x].ok && c.raiz[x].fok; }); }
+function marcarRaiz(c, ids){ Object.keys(c.raiz||{}).forEach(function(x){ var r=c.raiz[x]; if(ids.indexOf(r.file)>=0){ r.ok=true; delete r.sem; } if(ids.indexOf(r.fotos)>=0) r.fok=true; }); gravar(); }
 function raizAtual(){ var p=papel(); if(p==='colab'){ var c=colabAtual(); return (c && c.raiz) || null; } if(p==='coord'){ var r=lig(); return (r && r.raiz) || null; } return null; }
 window.gdTemRaiz=function(){ var r=raizAtual(); return !!(r && Object.keys(r).length); };
 function fotoNoDrive(){ var reg=(papel()==='colab' ? (colabAtual()||{}) : (lig()||{})).fotosUp||{}; return function(id){ return reg[id]; }; }
@@ -13453,7 +13588,7 @@ function garantirRaiz(rec, expId){
 function fotosParaExp(){
   var c=colabAtual(), F=window._eq.fotos, q=eqEstado(); c.fotosUp=c.fotosUp||{};
   var fora={}; q.lanc.forEach(function(e){ if(e.tipo==='foto'&&e.acao==='del') fora[e.fotoId]=1; });
-  var L=q.lanc.filter(function(e){ return e.tipo==='foto' && e.acao==='add' && !fora[e.fotoId] && c.raiz[e.expId] && !(c.fotosUp[e.fotoId] && c.fotosUp[e.fotoId].n); });
+  var L=q.lanc.filter(function(e){ return e.tipo==='foto' && e.acao==='add' && !fora[e.fotoId] && c.raiz[e.expId] && !c.raiz[e.expId].sem && !(c.fotosUp[e.fotoId] && c.fotosUp[e.fotoId].n); });
   return L.reduce(function(p, e){
     return p.then(function(){ return Promise.all([F.meta(e.fotoId), F.img(e.fotoId)]); }).then(function(x){
       if(!x[0] || !x[1]) return;
@@ -13462,7 +13597,7 @@ function fotosParaExp(){
         return api('POST', API+'/files?fields=id', JSON.stringify({name:nome, parents:[c.raiz[e.expId].fotos]}), 'application/json').then(function(f){
           return api('PATCH', UP+'/files/'+f.id+'?uploadType=media&fields='+qs('id,webViewLink'), b, b.type||'image/jpeg');
         }).then(function(f){ c.fotosUp[e.fotoId]={n:nome, l:f.webViewLink||''}; gravar(); });
-      });
+      }).catch(function(x){ if(x.status!==404 && x.status!==403) throw x; });   // sem acesso: a foto fica no aparelho e o resto segue
     });
   }, Promise.resolve());
 }
@@ -13541,7 +13676,13 @@ window.gdSincronizar=function(){
   _sinc=window.eqPronto().then(function(){ return cb ? fotosParaExp() : null; }).then(function(){
     return Object.keys(R).reduce(function(p, x){
       if(!(window.exps||[]).some(function(e){ return String(e.id)===String(x); })) return p;
-      return p.then(function(){ return sincExp(Number(x), R[x]); }).then(function(a){ tot.env+=a.env||0; tot.n+=a.n; tot.conf+=a.conf; a.quem.forEach(function(q){ tot.quem[q]=1; }); });
+      if(cb && R[x].sem) return p;
+      return p.then(function(){ return sincExp(Number(x), R[x]).catch(function(e){
+        if(!cb || e.status!==404) throw e;
+        R[x].sem=true; gravar(); var nm=(window.exps||[]).filter(function(y){ return String(y.id)===String(x); })[0];
+        msg('Esta conta não tem mais acesso à planilha de '+(nm?nm.name:'um experimento')+'. O que você lançou continua neste aparelho. Peça um novo convite ao pesquisador se precisar continuar','ty',10000);
+        return {env:0, n:0, conf:0, quem:[]};
+      }); }).then(function(a){ tot.env+=a.env||0; tot.n+=a.n; tot.conf+=a.conf; a.quem.forEach(function(q){ tot.quem[q]=1; }); });
     }, Promise.resolve());
   }).then(function(){
     if(tot.n) msg('📋 Planilha da equipe: '+tot.n+' lançamento(s) de '+Object.keys(tot.quem).join(', ')+' entraram neste mapa'+(tot.conf?'. ⚠ '+tot.conf+' para conferir (coluna "Conferir")':''), null, 6000);
@@ -13747,14 +13888,15 @@ if(c && c.raiz) h+='<div class="gd-st">2. Planilha da equipe: '+(raizLiberada(c)
        '<div class="gd-row"><button class="agx-btn pri" id="gd-cv-env"'+(tokOk()&&EX.length?'':' disabled')+'>📧 Dar acesso e enviar convite por e-mail</button></div>'+
        '<div class="agx-note">O Google manda à pessoa um e-mail com o link do AgroLayout. Só a conta desse e-mail consegue abrir: se o link for repassado, não abre para outra pessoa.</div>';
     if(emails.length){
-      h+='<div class="gd-st" style="margin-top:8px">Já convidados:</div><table class="agx-tbl"><tr><th>Pessoa</th><th>Experimentos</th><th></th></tr>'+
+      h+='<div class="gd-st" style="margin-top:8px">Já convidados:</div><table class="agx-tbl gd-cvs"><tr><th>Pessoa e experimentos</th><th></th></tr>'+
         emails.map(function(em, i){
-          var nm=(CV[em].exps||[]).map(function(id){ var e=EX.filter(function(x){ return x.id===id; })[0]; return e?esc(e.name):'<i>removido</i>'; }).join(', ');
-          return '<tr><td>'+esc(em)+'</td><td>'+nm+'</td><td><button class="agx-btn" data-cvi="'+i+'" title="Mandar o mesmo convite pelo WhatsApp">📲</button></td></tr>';
+          var nm=(CV[em].exps||[]).map(function(id){ var e=EX.filter(function(x){ return x.id===id; })[0]; return (e?esc(e.name):'<i>experimento apagado</i>')+((CV[em].exps||[]).length>1?' <a href="#" data-cvx="'+i+'|'+id+'" title="Tirar só deste experimento" style="color:#f85149;text-decoration:none;padding:4px 6px">✕</a>':''); }).join('<br>');
+          return '<tr><td style="word-break:break-word"><b>'+esc(em)+'</b><div class="agx-sub">'+nm+'</div></td><td style="white-space:nowrap;text-align:right"><button class="agx-btn" data-cvi="'+i+'" title="Mandar o mesmo convite pelo WhatsApp">📲</button> <button class="agx-btn dan" data-cvd="'+i+'"'+(tokOk()?'':' disabled')+' title="Tirar o acesso desta pessoa">🗑 Excluir</button></td></tr>';
         }).join('')+'</table>'+
-        '<div class="gd-row"><button class="agx-btn" id="gd-cv-atu"'+(tokOk()?'':' disabled')+'>🔄 Atualizar os pacotes de todos</button><button class="agx-btn" id="gd-quem"'+(tokOk()?'':' disabled')+'>Quem tem acesso</button></div>'+
-        '<div class="agx-note">Mudou o croqui, as variáveis ou o manejo? Toque em 🔄 e avise a pessoa para tocar em "📥 Atualizar pacote". Para incluir outro experimento para alguém, convide de novo com o mesmo e-mail marcando todos os experimentos dela.</div><div id="gd-acessos"></div>';
+        '<div class="gd-row"><button class="agx-btn" id="gd-cv-atu"'+(tokOk()?'':' disabled')+'>🔄 Atualizar os pacotes de todos</button></div>'+
+        '<div class="agx-note">Mudou o croqui, as variáveis ou o manejo? Toque em 🔄 e avise a pessoa para tocar em "📥 Atualizar pacote". Para incluir outro experimento para alguém, convide de novo com o mesmo e-mail marcando todos os experimentos dela. <b>🗑 Excluir</b> tira o acesso da pessoa à planilha e às fotos; o que ela já lançou fica.</div>';
     }
+    h+='<div class="gd-row"><button class="agx-btn" id="gd-quem"'+(tokOk()?'':' disabled')+'>🔎 Conferir no Drive quem tem acesso</button></div><div id="gd-acessos"></div>';
     h+='<div class="agx-note">Enquanto o app estiver "em teste" no Google Cloud, o e-mail da pessoa também precisa estar na lista de usuários de teste.</div></div>';
     h+='<div class="agx-sec"><button class="agx-btn dan" id="gd-desligar">Desligar este mapa da pasta</button><div class="agx-note">Não apaga nada no Drive nem no aparelho; só para de salvar lá.</div></div>';
   }
@@ -13800,20 +13942,21 @@ if(c && c.raiz) h+='<div class="gd-st">2. Planilha da equipe: '+(raizLiberada(c)
     var em=(bg.querySelector('#gd-cv-email').value||'').trim();
     var ids=[].map.call(bg.querySelectorAll('#gd-cv-exps input:checked'), function(i){ return Number(i.value); });
     ocupado(bt, 'Preparando o convite…', convidarPessoa(em, ids)).then(function(r){
-      msg('📧 Convite enviado por e-mail para '+r.email+' ('+r.exps.join(', ')+'). Se quiser, mande também pelo WhatsApp no 📲 da lista.', null, 8000);
-      abrirPainel(true);
+      msg('📧 Convite enviado por e-mail para '+r.email+' ('+r.exps.join(', ')+'). Mande também pelo WhatsApp, se quiser.', null, 8000);
+      abrirPainel(true); enviarConvitePessoa(lig(), r.email);
     }).catch(falha);
   });
   on('gd-cv-atu', function(bt){ ocupado(bt, 'Atualizando…', atualizarPacotesPessoas()).then(function(n){ msg('✓ '+n+' pacote(s) atualizado(s)', null, 4000); }).catch(falha); });
   [].forEach.call(bg.querySelectorAll('[data-cvi]'), function(b){ b.onclick=function(){ var em=Object.keys(rec.convites||{})[+b.getAttribute('data-cvi')]; if(em) enviarConvitePessoa(rec, em); }; });
+  [].forEach.call(bg.querySelectorAll('[data-cvd]'), function(b){ b.onclick=function(){ var em=Object.keys(rec.convites||{})[+b.getAttribute('data-cvd')]; if(em) pedirTirar(b, em, null); }; });
+  [].forEach.call(bg.querySelectorAll('[data-cvx]'), function(b){ b.onclick=function(ev){ ev.preventDefault(); var q=b.getAttribute('data-cvx').split('|'), em=Object.keys(rec.convites||{})[+q[0]]; if(em && tokOk()) pedirTirar(b, em, Number(q[1])); }; });
   on('gd-quem', function(bt){
-    ocupado(bt, 'Buscando…', Promise.all([rec.sub && rec.sub.coletas ? acessos(rec.sub.coletas) : acessos(rec.pasta), rec.sub && rec.sub.coletas ? acessos(rec.sub.coletas) : []])).then(function(r){
-      var ed={}; r[1].forEach(function(x){ if(x.role==='writer') ed[x.emailAddress]=1; });
+    ocupado(bt, 'Buscando…', quemTem()).then(function(L){
       var el=bg.querySelector('#gd-acessos');
-      el.innerHTML='<table class="agx-tbl"><tr><th>Pessoa</th><th>Acesso</th></tr>'+r[0].filter(function(x){ return x.type==='user'; }).map(function(x){
-        var pap=x.role==='owner'?'dono':(ed[x.emailAddress]?'grava coletas e fotos':(x.role==='writer'?'editor':'só vê'));
-        return '<tr><td>'+esc(x.displayName||x.emailAddress)+'<div class="agx-sub">'+esc(x.emailAddress||'')+'</div></td><td>'+pap+'</td></tr>';
-      }).join('')+'</table><div class="agx-note">Para tirar o acesso de alguém: no Drive, abra "Coletas da equipe", "Fotos" e o pacote_… da pessoa (pasta Projeto) → Compartilhar.</div>';
+      el.innerHTML='<table class="agx-tbl gd-cvs"><tr><th>Quem tem acesso no Drive</th><th></th></tr>'+L.map(function(x, i){
+        return '<tr><td style="word-break:break-word"><b>'+esc(x.nome||x.email)+'</b><div class="agx-sub">'+esc(x.email)+'<br>'+(x.dono?'dono':esc(x.itens.join(', ')||'só o pacote'))+'</div></td><td style="text-align:right">'+(x.dono?'':'<button class="agx-btn dan" data-qd="'+i+'">🗑 Excluir</button>')+'</td></tr>';
+      }).join('')+'</table>'+(L.some(function(x){ return !x.dono; })?'':'<div class="agx-note">Só você tem acesso.</div>');
+      [].forEach.call(el.querySelectorAll('[data-qd]'), function(b){ b.onclick=function(){ pedirTirar(b, L[+b.getAttribute('data-qd')].email, null); }; });
     }).catch(falha);
   });
   var ck=bg.querySelector('#gd-auto'); if(ck) ck.onchange=function(){ ST.auto=ck.checked; gravar(); if(ck.checked) tentar(); };
@@ -13833,24 +13976,6 @@ function linkConvite(rec){
   if(!rec || !rec.pacoteFile) return null;
   var s=rec.sub||{};
   return SITE+'?convite=1&p='+qs(rec.pacoteFile)+(s.coletas?'&c='+qs(s.coletas):'')+(s.fotos?'&f='+qs(s.fotos):'')+'&n='+qs(rec.nome||'');
-}
-function textoConvite(rec, link){
-  return 'Convite para lançar dados no AgroLayout: ensaio "'+(rec.nome||'')+'".\n\n'+
-    '1. Abra o link no Chrome do celular\n'+
-    '2. Toque em "Entrar com Google" (use o e-mail que eu cadastrei)\n'+
-    '3. Marque todos os itens da lista e toque em Selecionar (se só der para marcar um, o app pede os outros em seguida)\n\n'+link;
-}
-function enviarConvite(rec){
-  var link=linkConvite(rec); if(!link) return;
-  var txt=textoConvite(rec, link);
-  if(navigator.share){ navigator.share({title:'Convite AgroLayout', text:txt}).catch(function(){}); return; }
-  window.open('https://wa.me/?text='+qs(txt), '_blank');
-}
-function copiarConvite(rec){
-  var link=linkConvite(rec); if(!link) return;
-  var ok=function(){ msg('✓ Link copiado. Cole no WhatsApp da pessoa', null, 4000); };
-  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(ok, function(){ prompt('Copie o link:', link); });
-  else prompt('Copie o link:', link);
 }
 function lerConviteURL(){
   try{
@@ -14035,12 +14160,9 @@ function linkPessoa(rec, email){
 }
 function enviarConvitePessoa(rec, email){
   var L=linkPessoa(rec, email); if(!L) return;
-  var txt='Convite para lançar dados no AgroLayout: '+(L.nomes.length>1?'experimentos ':'experimento ')+L.nomes.join(', ')+'.\n\n'+
-    '1. Abra o link no Chrome do celular\n'+
-    '2. Toque em "Entrar com Google" com o e-mail '+email+'\n'+
-    '3. Marque todos os itens da lista e toque em Selecionar (se só der para marcar um, o app pede os outros em seguida)\n\n'+L.link;
-  if(navigator.share){ navigator.share({title:'Convite AgroLayout', text:txt}).catch(function(){}); return; }
-  window.open('https://wa.me/?text='+qs(txt), '_blank');
+  return window.telaLink({titulo:'Convite AgroLayout', email:email, link:L.link,
+    antes:'Convite para lançar dados no AgroLayout: '+(L.nomes.length>1?'experimentos ':'experimento ')+L.nomes.join(', ')+'.',
+    depois:'1. Abra no Chrome do celular\n2. Toque em "Entrar com Google" com o e-mail '+email+'\n3. Marque todos os itens da lista e toque em Selecionar (se só der para marcar um, o app pede os outros em seguida)'});
 }
 
 /* ───────────── (v62) link curto: pacote guardado no Drive, aberto por quem tem o link ─────────────
@@ -14072,7 +14194,7 @@ window.gdAbrirPacote=abrirPacoteDoDrive;
 window.gdAtualizarPacote=function(){ var c=colabAtual(); if(c && c.pacoteFile){ atualizarPacote(); return true; } return false; };
 window._gd={estado:function(){ return ST; }, setTok:function(t, s){ tok=t; tokExp=Date.now()+(s||3600)*1000; }, salvar:salvarProjeto, tentar:tentar, planilhas:function(f){ return atualizarPlanilhas(lig(), f); },
   linkPublico:linkPublico, baixarPublico:baixarPublico, ligado:function(){ return !!lig(); },
-  linkConvite:linkConvite, aceitarConvite:aceitarConvite, mostrarConvite:mostrarConvite, convidarPessoa:convidarPessoa, linkPessoa:linkPessoa, atualizarPacotes:atualizarPacotesPessoas,
+  linkConvite:linkConvite, aceitarConvite:aceitarConvite, mostrarConvite:mostrarConvite, convidarPessoa:convidarPessoa, tirarPessoa:tirarPessoa, quemTem:quemTem, linkPessoa:linkPessoa, atualizarPacotes:atualizarPacotesPessoas,
   criarEnsaio:criarEnsaio, abrirEnsaio:abrirEnsaioDoDrive, listar:listarEnsaios, receber:receberDoDrive, fotos:enviarFotos, compartilhar:compartilharEquipe, baixar:baixarDoDrive};
 
 window.addEventListener('load', function(){
