@@ -845,6 +845,8 @@ body.coletando .toast{bottom:auto;top:10px}
 .cv-card{margin-bottom:14px;padding:8px 10px;border:1px solid transparent;border-radius:8px}.cv-card.alvo{border-color:var(--grn);background:rgba(63,185,80,.07)}
 .cv-notas{display:flex;flex-wrap:wrap;gap:6px}.cv-notas button{flex:1 0 17%;min-width:50px;min-height:50px!important;font-size:20px;font-weight:700;border-radius:8px;border:1px solid var(--bord);background:var(--card);color:var(--txt)}
 .cv-notas button.on{background:var(--grn);color:#07090a;border-color:var(--grn)}.cv-notas.trav{opacity:.6}
+.cega .cv-msg,.cega [id^="media-"]{display:none!important}#coleta-seq{flex-shrink:0;padding:8px 14px;font-size:13px;line-height:1.4;border-bottom:1px solid var(--bord)}#coleta-seq.feita{background:rgba(63,185,80,.14);color:var(--grn)}#coleta-seq.falta{color:var(--txt)}#coleta-seq .sq-s{font-size:11px;color:var(--mut)}#coleta-seq button{width:100%;margin-top:6px;border-radius:6px;border:1px solid var(--grn);background:var(--grn);color:#07090a;font-size:14px;font-weight:700;cursor:pointer}
+.rz-quem{font-size:12px;line-height:1.5;color:var(--mut);margin-top:6px}.rz-quem b{color:var(--txt)}.rz-quem button{font-size:12px;padding:4px 12px;margin:4px 6px 0 0;border-radius:20px;border:1px solid var(--yel);background:var(--card);color:var(--yel)}.rz-outra{border-left:3px solid var(--yel);padding-left:8px;margin:4px 0}.rz-outra.ok{border-color:var(--bord);opacity:.75}
 .var-esc{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:11px;color:var(--mut);margin-top:3px}.var-esc input{background:var(--bg);border:1px solid var(--bord);color:var(--txt);border-radius:4px;padding:3px 4px;font-size:11px}.var-esc input[type=number]{width:44px}.var-esc .var-leg{flex:1 0 100%;box-sizing:border-box}
 .cv-msg{font-size:13px;font-weight:700;min-height:0;margin-top:4px}.cv-leit{display:flex;gap:6px;overflow-x:auto;margin-bottom:6px}
 .cv-leit button,.cv-nova{font-size:13px;padding:4px 12px;border-radius:20px;border:1px solid var(--bord);background:var(--card);color:var(--txt);white-space:nowrap}.cv-leit button.on{border-color:var(--grn);color:var(--grn)}.cv-nova{margin-top:8px;border-style:dashed;color:var(--grn)}
@@ -1179,7 +1181,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo" title="Versão 71">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v71</small></div>
+    <div class="logo" title="Versão 75">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v75</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -4264,6 +4266,8 @@ function guiaAplicarAvaliacoes(e,d){
 /* (v60) variável manual vale para todos, a não ser que tenha soExps (lista de experimentos) */
 function _varManNoExp(v,exp){ return !v.soExps || !v.soExps.length || !!(exp && v.soExps.indexOf(exp.id)>=0); }
 /* (v62) nº de subamostras (sub-amostras numéricas ou fotos de cobertura) */
+/* (v72) maior nº de fotos que alguma parcela tem: a foto a mais ganha coluna */
+function _nsubExp(exp,v){ var n=_nsubVar(v); if(v.tipo!=='cob') return n; var d=coletaLoad(), pre=exp.id+'_B'; Object.keys(d).forEach(function(pk){ if(pk.indexOf(pre)===0){ var x=d[pk][v.id]; if(Array.isArray(x)) n=Math.max(n,x.length); } }); return Math.min(n,20); }
 function _nsubVar(v){ return ((v.tipo==='sub'||v.tipo==='cob')&&v.sub>1)?v.sub:1; }
 /* (v66) leituras repetidas da mesma variável (doença, cobertura…): a 1ª usa o id da variável; as seguintes, id#AAAAMMDD.
    Cada leitura vira uma coluna própria na ficha, no caderno e na planilha da equipe. */
@@ -5264,6 +5268,7 @@ function drawExp(exp) {
         iconSize:[0,0],iconAnchor:[0,0],className:''
       })}).addTo(MAP));
     }
+    var _foco=null; try{ _foco=varsBase(exp).length?coletaFoco(exp):null; }catch(e){}   // (v75) avaliação em andamento: é ela que o mapa sinaliza
     // Plots
     for(var t=0;t<exp.nTrat;t++){
       // Guard: if allocs missing or incomplete, re-randomize
@@ -5279,9 +5284,10 @@ function drawExp(exp) {
       var _n0=exp.layers.length;
       var poly=L.polygon(cc,{color:'#00000055',weight:.8,fillColor:color,fillOpacity:.6}).addTo(MAP);
       // Tooltip + indicador de dados coletados
-      var temColeta = coletaTem(exp.id, b+1, tIdx+1);
+      var temColeta = coletaTem(exp.id, b+1, tIdx+1), feita = !!_foco && _temVal(coletaGet(exp.id, b+1, tIdx+1)[_foco.id]), _qm='';
+      if(feita && window.rzResumo) try{ var _rq=window.rzResumo({expId:exp.id,bloco:b+1,trat:tIdx+1}, _foco.id, true); if(_rq.aqui) _qm=' por '+_rq.aqui[0]; }catch(e){}
       var tipTxt = '<b style="color:'+color+'">'+xe(nm)+'</b><br>'+(_OI?'<b>Plantio nº '+_OI[b+'|'+t]+'</b> · ':'')+(exp.guia&&exp.guia.estacas&&exp.guia.estacas[b]&&exp.guia.estacas[b][t]!=null?'Parcela '+exp.guia.estacas[b][t]+' · ':'')+xe(exp.name)+(exp.delin!=='NONE'?' · B'+(b+1):'')+(nPartes(exp)>1?' · '+unidRot(exp,unidDe(exp,b,t),true):'')+
-                   (temColeta?'<br><span style="color:#3fb950">✓ Com dados</span>':'<br><span style="color:#999">Toque para coletar</span>');
+                   (feita?'<br><span style="color:#3fb950">✓ '+xe(_foco.name)+': avaliada'+xe(_qm)+'</span>':_foco?'<br><span style="color:#e3b341">○ '+xe(_foco.name)+': falta</span>'+(temColeta?'<br><span style="color:#999">tem outros dados</span>':''):temColeta?'<br><span style="color:#3fb950">✓ Com dados</span>':'<br><span style="color:#999">Toque para coletar</span>');
       poly.bindTooltip(tipTxt,{direction:'top',sticky:true});
       // Click opens coleta modal
       (function(_b,_tIdx,_tNm,_color){
@@ -5291,9 +5297,8 @@ function drawExp(exp) {
         });
       })(b, tIdx, nm, color);
       // Visual indicator: borda verde se tem dados
-      if(temColeta){
-        poly.setStyle({color:'#3fb950',weight:2.5,fillOpacity:.65});
-      }
+      if(feita || (temColeta && !_foco)) poly.setStyle({color:'#3fb950',weight:3,fillOpacity:.65});
+      else if(temColeta) poly.setStyle({color:'#e3b341',weight:1.5,dashArray:'3,3'});   // tem outra avaliação, falta a que está em andamento
       exp.layers.push(poly);
       var ctr=_tr?_gp.ctr:offsetM(lat,lng,x0+pw/2,y0+ph/2,deg);
       // Label do tratamento — calcula geometricamente a direção do eixo longo na TELA
@@ -5822,6 +5827,7 @@ function renderExpPanel() {
       '<div style="font-size:11px;color:var(--mut);margin-bottom:6px;line-height:1.5">'+
         'Toque em qualquer parcela no mapa para coletar dados.<br>'+
         '<b style="color:var(--grn)">Progresso:</b> '+coletaProgresso(exp)+
+    (varsDoExp(exp).length?'<button class="btn btn-grn" style="margin-top:6px" onclick="coletaContinuar('+exp.id+')">▶ Continuar de onde parou</button>':'')+
       '</div>'+
       '<button onclick="exportColetaJSON('+exp.id+')" style="width:100%;background:var(--card);border:1px solid var(--bord);color:var(--txt);font-size:11px;padding:6px;border-radius:4px;cursor:pointer;margin-top:4px">'+
         '💾 Exportar dados (JSON)</button>'+
@@ -6473,7 +6479,7 @@ function exportXLSX(prefixoAno, parcIni, modo, opc){
         // ══ ABAS COLETA ══════════════════════════════════════════════
     var _varsExp = varsDoExp(exp);   // (v59) só as variáveis deste experimento
     _varsExp.forEach(function(vr,vi){
-      var nsub=_nsubVar(vr);
+      var nsub=_nsubExp(exp,vr);
       var hdr=['Nº Parc.','Bloco','Trat.','Nome'];
       if(nsub>1){
         for(var s=1;s<=nsub;s++) hdr.push((vr.tipo==='cob'?'Foto':'Sub')+s+(vr.unit?' ('+vr.unit+')':''));
@@ -6499,7 +6505,7 @@ function exportXLSX(prefixoAno, parcIni, modo, opc){
           var coletaData = coletaGet(exp.id, b+1, tIdx+1);
           var valColetado = coletaData[vr.id];
           if(nsub>1){
-            var subs = Array.isArray(valColetado) ? valColetado : [];
+            var subs = Array.isArray(valColetado) ? valColetado : (vr.tipo==='cob' && valColetado ? [valColetado] : []);
             for(var s=0;s<nsub;s++){
               var sv = subs[s];
               row.push(sv !== undefined && sv !== '' ? numBRouVazio(sv) : '');
@@ -6525,7 +6531,7 @@ function exportXLSX(prefixoAno, parcIni, modo, opc){
     _varsExp.forEach(function(vr,vi){
       if(!_analise) return;
       if(vr.tipo==='txt') return;   // (v59) texto não entra no resumo estatístico
-      var nsub=_nsubVar(vr);
+      var nsub=_nsubExp(exp,vr);
       var shClt=('E'+exps.indexOf(exp)+'C'+(vi+1)+'_'+_abaNome(vr.leit?'L'+leitBR(vr.leit).slice(0,5).replace('/','-')+' '+vr._b.name:vr.name)).slice(0,31);
       var valColIdx=nsub>1?4+nsub:4;
       var valColLet=String.fromCharCode(65+valColIdx);
@@ -8347,7 +8353,8 @@ function coletaIrPara(id, focar){
   f.scrollTop=c.offsetTop-f.offsetTop-8;
   if(focar){ var i=c.querySelector('input[data-var]:not([type=hidden]):not([readonly])'); if(i && i.type!=='date'){ i.focus(); try{ i.select(); }catch(e){} } }
 }
-function coletaEscolher(id){ if(!_coletaAtual) return; _coletaFoco[_coletaAtual.expId]=String(id); coletaIrPara(id, true); }
+function coletaFocar(expId, id){ _coletaFoco[expId]=String(id); }
+function coletaEscolher(id){ if(!_coletaAtual) return; _coletaFoco[_coletaAtual.expId]=String(id); coletaIrPara(id, true); coletaSeq(); }
 function coletaVerLeitura(baseId, d){ if(!_coletaAtual) return; if(coletaBarrar()) return; coletaSalvar(true, true); var e=_coletaAtual.expId; _leitAtiva[e+'|'+baseId]=d; _coletaFoco[e]=String(d==='1'?baseId:baseId+'#'+d); _coletaUlt=''; coletaRender(); }
 function coletaNovaLeitura(baseId){
   var C=_coletaAtual, exp=C&&getExp(C.expId), b=acharVar(baseId); if(!exp||!b||coletaBarrar()) return;
@@ -8409,6 +8416,43 @@ function coletaNota(b){
   i.dispatchEvent(new Event('change', {bubbles:true}));
 }
 function coletaNumero(exp, b, t){ var n=''; try{ n=window._eq.numParcela(exp.id, b, t); }catch(e){} return n!=='' ? n : (b-1)*exp.nTrat+_coletaPos(exp,b,t)+1; }
+/* (v75) sequência: qual parcela ainda não tem a avaliação em foco. A ordem é a do croqui; no fim, volta às que ficaram para trás. */
+function coletaFoco(exp){ var L=_coletaListaVisivel(exp); if(!L.length) return null; var a=coletaAlvo(exp, L, coletaFeitas(exp, L)); return L.filter(function(v){ return String(v.id)===a; })[0]||null; }
+function coletaFalta(exp, k, b0, t0){   // próxima sem valor depois de (b0,t0); sem ponto de partida, a primeira
+  var data=coletaLoad(), nB=exp.nBlocos||1, tot=exp.nTrat*nB, ini=b0 ? (b0-1)*exp.nTrat+_coletaPos(exp,b0,t0) : -1;
+  for(var i=1;i<=tot;i++){
+    var n=(ini+i)%tot, b=Math.floor(n/exp.nTrat)+1, p=n%exp.nTrat, t=(exp.allocs?exp.allocs[b-1][p]:p)+1;
+    if(b===b0 && t===t0) continue;
+    if(!_temVal((data[coletaKey(exp.id,b,t)]||{})[k])) return {b:b, t:t};
+  }
+  return null;
+}
+function coletaAbrirEm(exp, x){ abrirColetaModal(exp, x.b, x.t, exp.tratNames[x.t-1]||('T'+x.t), PAL[(x.t-1)%PAL.length]); }
+function coletaContinuar(expId){   // botão "Continuar": abre direto na primeira que falta
+  var exp=getExp(expId)||getExp(activeExp)||exps[0]; if(!exp) return;
+  var v=coletaFoco(exp); if(!v){ toast('Este experimento ainda não tem variáveis','ty'); return; }
+  var x=coletaFalta(exp, v.id); if(!x){ toast('✓ '+v.name+': todas as parcelas já foram avaliadas. Escolha outra avaliação na ficha','',5000); x={b:1, t:(exp.allocs?exp.allocs[0][0]:0)+1}; }
+  coletaAbrirEm(exp, x);
+}
+function coletaPular(){
+  var C=_coletaAtual, exp=C&&getExp(C.expId), v=exp&&coletaFoco(exp); if(!v||coletaBarrar()) return;
+  _coletaFoco[exp.id]=String(v.id); coletaSalvar(true, true);
+  var x=coletaFalta(exp, v.id, C.bloco, C.trat); if(!x){ toast('✓ '+v.name+': não falta nenhuma outra parcela'); return; }
+  C.bloco=x.b; C.trat=x.t; C.tratNome=exp.tratNames[x.t-1]||('T'+x.t); C.color=PAL[(x.t-1)%PAL.length]; coletaRender();
+}
+function coletaSeq(){
+  var el=document.getElementById('coleta-seq'), C=_coletaAtual, exp=C&&getExp(C.expId), v=exp&&coletaFoco(exp); if(!el) return;
+  if(!v){ el.style.display='none'; return; }
+  var n=coletaFeitas(exp,[v])[v.id], tot=_coletaTotal(exp), aqui=_temVal(coletaGet(C.expId,C.bloco,C.trat)[v.id]), q=null, P='';
+  try{ if(window.rzResumo){ var r=window.rzResumo(C, v.id); q=r.aqui; P=r.pessoas; } }catch(e){}
+  var x=n<tot ? coletaFalta(exp, v.id, C.bloco, C.trat) : null;
+  var so=P?n-P.split(', ').reduce(function(z,y){ return z+(+(y.match(/\d+$/)||[0])[0]); },0):0; if(so>0) P+=', neste aparelho mais '+so;
+  el.className=aqui?'feita':'falta'; el.style.display='block';
+  el.innerHTML='<div><b>'+(aqui?'✓ Já avaliada'+(q?' por '+xe(q[0])+' · '+xe(q[1]):''):'○ Falta avaliar esta parcela')+'</b></div>'+
+    '<div class="sq-s">'+xe(v.name)+': '+n+' de '+tot+' feitas'+(P?' ('+xe(P)+')':'')+'</div>'+
+    (x && aqui?'<button type="button" onclick="coletaPular()">⏭ Ir para a parcela '+xe(coletaNumero(exp,x.b,x.t))+', que falta</button>':(!x && aqui && n>=tot?'<div class="sq-s">🎉 Todas prontas nesta avaliação.</div>':''));
+}
+document.addEventListener('focusin', function(ev){ if(_coletaAtual && ev.target.closest && ev.target.closest('#coleta-form')) coletaSeq(); });
 function coletaIrParcela(){
   var C=_coletaAtual, exp=C&&getExp(C.expId); if(!exp||coletaBarrar()) return;
   var q=prompt('Ir para a parcela nº:'); if(!q) return; q=q.trim();
@@ -8688,13 +8732,13 @@ function coletaRender(){
   }
 
   if(!_mesma && window.rzFechar) window.rzFechar();
-  _fm.innerHTML = html; _coletaUlt = _pk;
+  _fm.innerHTML = html; _coletaUlt = _pk; coletaSeq();
   var _pos=function(){ if(_mesma) _fm.scrollTop=_sc; else coletaIrPara(_alvo, _digitou); };
   setTimeout(function(){ if(_coletaAtual && _coletaUlt===_pk){ _pos(); coletaMostrarConf(); } }, 0);
 
   // Calcular média das sub-amostras em tempo real
   _lista.forEach(function(vr){
-    if((vr.tipo === 'sub' || vr.tipo === 'cob') && vr.sub > 1){
+    if(((vr.tipo === 'sub' || vr.tipo === 'cob') && vr.sub > 1) || vr.tipo === 'cob'){
       var update = function(){
         var inputs = document.querySelectorAll('[data-var="'+vr.id+'"]');
         var vals = [];
@@ -8725,7 +8769,7 @@ function coletaRender(){
 /* (v65) salva sozinho enquanto digita: grava no aparelho sem redesenhar a ficha (não tira o cursor do lugar) */
 var _autoT=null;
 function coletaAuto(){ clearTimeout(_autoT); _autoT=null; if(!_coletaAtual) return; coletaSalvar(true, true); coletaStatus(coletaMostrarConf().length ? '' : '✓ salvo no aparelho'); }
-function coletaStatus(t){ var e=document.getElementById('coleta-st'); if(e) e.textContent=t; }
+function coletaStatus(t){ if(/salvo/.test(t)) coletaSeq(); var e=document.getElementById('coleta-st'); if(e) e.textContent=t; }
 document.addEventListener('input', function(ev){
   if(!_coletaAtual || !ev.target.closest || !ev.target.closest('#coleta-form') || !ev.target.hasAttribute('data-var')) return;
   coletaStatus('digitando…'); clearTimeout(_autoT); _autoT=setTimeout(coletaAuto, 700);
@@ -8748,7 +8792,7 @@ function coletaSalvar(silent, semTela){
   varsDoExp(exp).forEach(function(vr){
     var inputs = document.querySelectorAll('[data-var="'+vr.id+'"]');
     if(!inputs.length) return;   // não está na tela: mantém o valor salvo
-    if((vr.tipo === 'sub' || vr.tipo === 'cob') && vr.sub > 1){
+    if(((vr.tipo === 'sub' || vr.tipo === 'cob') && vr.sub > 1) || (vr.tipo === 'cob' && inputs.length > 1)){
       var arr = [];
       inputs.forEach(function(inp){
         var s = parseInt(inp.getAttribute('data-sub'));
@@ -9421,6 +9465,9 @@ window.addEventListener('load',function(){
         style="background:var(--card);border:1px solid var(--bord);color:var(--txt);
                font-size:11px;padding:5px 10px;border-radius:4px;cursor:pointer">Próxima ▶</button>
     </div>
+
+    <!-- (v75) o que já foi feito e onde continuar -->
+    <div id="coleta-seq" style="display:none"></div>
 
     <!-- Formulário (scroll) -->
     <div id="coleta-form" style="flex:1;overflow-y:auto;padding:14px 18px;min-height:200px"></div>
@@ -11386,6 +11433,18 @@ function registrarDiff(expId,b,t,ant,novo,via){
     var a=norm(ant&&ant[k]), n=norm(novo&&novo[k]);
     if(igual(a,n)) return;
     mudou=true;
+    if(window.gdTemRaiz && window.gdTemRaiz()){   // (v72) foto a mais: soma na lista, sem tocar no que já estava
+      var pm=isColab() ? EQ.lanc.find(function(e){ return e.tipo==='mais' && !e.env && e.expId===expId && e.b===b && e.t===t && String(e.k)===String(k); }) : null;
+      var tl=rzMais(pm?pm.ant:a, n, k);
+      if(tl){
+        if(pm){ pm.novo=tl; pm.ts=agora(); pm.gps=gps||pm.gps; }
+        else if(!(isColab() && EQ.lanc.some(function(e){ return e.tipo==='coleta' && !e.env && e.expId===expId && e.b===b && e.t===t && String(e.k)===String(k); }))){
+          var em={id:uid('e'), tipo:'mais', ts:agora(), autor:quem, disp:d, expId:expId, b:b, t:t, k:String(k), ant:a, novo:tl, gps:gps, via:via||'app'};
+          if(isColab()){ em.pv=EQ.pv; EQ.lanc.push(em); } else { em.lote='direto'; EQ.registro.push(em); }
+        } else pm=false;
+        if(pm!==false) return;
+      }
+    }
     if(isColab()){
       // compacta: um único lançamento pendente por célula (guarda o valor de partida)
       var pend=EQ.lanc.find(function(e){ return e.tipo==='coleta' && !e.env && e.expId===expId && e.b===b && e.t===t && String(e.k)===String(k); });
@@ -11407,7 +11466,7 @@ function instalarGanchosColeta(){
   window.coletaSet=function(expId,b,t,varData){
     var ant=clone(coletaGet(expId,b,t)), barrou=0, quieto=true;
     if(!_mute && isColab()) Object.keys(ant).forEach(function(k){
-      if(k==='_meta' || !rzTravado(expId,b,t,k) || rzCompleta(ant[k], varData&&varData[k], k)) return;
+      if(k==='_meta' || !rzTravado(expId,b,t,k) || rzCompleta(ant[k], varData&&varData[k], k) || rzMais(ant[k], varData&&varData[k], k)) return;
       var lib=rzLib(expId,b,t,k); if(lib && !rzVazio(norm(varData&&varData[k]))) return;   // correção liberada pelo toque
       varData[k]=ant[k]; barrou++; if(!lib) quieto=false;
     });
@@ -11590,9 +11649,10 @@ function injectUI(){
   var hd=document.querySelector('.header');
   if(hd && !$('eq-banner')){
     var d=document.createElement('div'); d.id='eq-banner';
-    d.innerHTML='<span id="eq-banner-txt"></span><button id="eq-banner-btn">📤 Enviar</button>';
+    d.innerHTML='<span id="eq-banner-txt"></span><button id="eq-banner-seg" title="Abre a primeira parcela que falta avaliar">▶ Continuar</button><button id="eq-banner-btn">📤 Enviar</button>';
     hd.appendChild(d);
     $('eq-banner-btn').onclick=function(){ enviarContribuicao(false); };
+    $('eq-banner-seg').onclick=function(){ window.coletaContinuar(window.activeExp); };
     $('eq-banner-txt').onclick=function(){ abrirEquipe(); };
   }
 }
@@ -11776,7 +11836,7 @@ function lancPendHTML(){
   if(!p.length) return '<div class="agx-note" style="margin:0">Nada pendente.</div>';
   var rows=p.slice(-60).reverse().map(function(e){
     var e2=expDe(e.expId), en=e2?e2.name:'Exp '+e.expId;
-    var o = e.tipo==='coleta' ? esc(varNome(e.k))+': '+esc(fmtVal(e.ant,e.k))+' → <b>'+esc(fmtVal(e.novo,e.k))+'</b>'
+    var o = e.tipo==='outra' ? '⚖ '+esc(varNome(e.k))+': outra avaliação <b>'+esc(fmtVal(e.novo,e.k))+'</b>' : e.tipo==='mais' ? esc(varNome(e.k))+': 📷 foto a mais <b>'+esc(rzArr(e.novo).join('; '))+'</b>' : e.tipo==='coleta' ? esc(varNome(e.k))+': '+esc(fmtVal(e.ant,e.k))+' → <b>'+esc(fmtVal(e.novo,e.k))+'</b>'
           : e.tipo==='manejo' ? '🚜 '+esc((e.acao==='del'?'remover ':'')+(e.rec&&e.rec.op||''))+' '+esc(brData(e.rec&&e.rec.data))
           : '📷 foto';
     return '<tr><td>'+brDH(e.ts)+'</td><td>'+esc(en)+(e.b?'<br>'+esc(parcRot(e.expId,e.b,e.t)):'')+'</td><td>'+o+'</td></tr>';
@@ -12270,6 +12330,8 @@ function linhaHist(e){
   var onde=esc(en)+(e.b?'<br><span style="color:var(--mut)">'+esc(parcRot(e.expId,e.b,e.t))+'</span>':'');
   var oq;
   if(e.tipo==='coleta') oq=esc(varNome(e.k))+': '+esc(fmtVal(e.ant,e.k))+' → <b>'+esc(fmtVal(e.novo,e.k))+'</b>'+(e.conflito?' <span class="eq-tag cf">conflito</span>':'');
+  else if(e.tipo==='outra'||e.tipo==='decide') oq=esc(varNome(e.k))+': ⚖ '+(e.tipo==='outra'?'outra avaliação <b>':'decisão <b>')+esc(e.novo==null?'manter o atual':fmtVal(e.novo,e.k))+'</b>';
+  else if(e.tipo==='mais') oq=esc(varNome(e.k))+': 📷 foto a mais <b>'+esc(rzArr(e.novo).join('; '))+'</b>';
   else if(e.tipo==='recusa') oq='<span style="color:var(--red)">recusado</span> '+esc(varNome(e.k))+': '+esc(fmtVal(e.novo,e.k));
   else if(e.tipo==='manejo') oq='🚜 '+(e.acao==='del'?'removido ':'')+esc(e.rec&&e.rec.op)+' '+esc(brData(e.rec&&e.rec.data));
   else if(e.tipo==='foto') oq='📷 foto '+(e.acao==='del'?'removida':'adicionada');
@@ -12306,11 +12368,11 @@ function abrirHistorico(lote){
 }
 function histParcelaHTML(expId,b,t){
   if(!EQ) return '';
-  var L=(isColab()?EQ.lanc:EQ.registro).filter(function(e){ return e.expId===expId && e.b===b && e.t===t && (e.tipo==='coleta'||e.tipo==='recusa'); });
+  var L=(isColab()?EQ.lanc:EQ.registro).filter(function(e){ return e.expId===expId && e.b===b && e.t===t && (e.tipo==='coleta'||e.tipo==='mais'||e.tipo==='recusa'); });
   if(!L.length) return '';
   return '<details style="margin-top:8px"><summary style="font-size:11px;color:var(--mut);cursor:pointer">🕓 Histórico desta parcela ('+L.length+')</summary><div class="eq-hist">'+
     L.slice(-25).reverse().map(function(e){
-      return brDH(e.ts)+' · <b>'+esc(e.autor||'')+'</b> · '+esc(varNome(e.k))+': '+esc(fmtVal(e.ant,e.k))+' → <b>'+esc(fmtVal(e.novo,e.k))+'</b>'+
+      return brDH(e.ts)+' · <b>'+esc(e.autor||'')+'</b> · '+(e.tipo==='mais'?esc(varNome(e.k))+': 📷 foto a mais <b>'+esc(rzArr(e.novo).join('; '))+'</b>':esc(varNome(e.k))+': '+esc(fmtVal(e.ant,e.k))+' → <b>'+esc(fmtVal(e.novo,e.k))+'</b>')+
         (e.tipo==='recusa'?' (recusado)':'')+(isColab()?(e.env?' ✓ enviado':' · a enviar'):'');
     }).join('<br>')+'</div></details>';
 }
@@ -12327,14 +12389,41 @@ function rzCompleta(v, n, k){
   if(k==='_obs') return String(n).indexOf(String(v))===0;
   return Array.isArray(v) && Array.isArray(n) && v.every(function(x,i){ return x==null || x==='' || String(x)===String(n[i]); });
 }
+function rzArr(v){ v=norm(v); return v==null ? [] : (Array.isArray(v) ? v : [v]); }
+/* (v72) fotos de cobertura: n é a lista a com fotos novas no fim? devolve só as novas */
+function rzMais(a, n, k){
+  var vr=varDe(k); if(!vr || vr.tipo!=='cob') return null;
+  a=rzArr(a); n=rzArr(n); if(!a.length || a.length<(parseInt(vr.sub,10)||1) || n.length<=a.length || a.some(function(x){ return x===''; })) return null;
+  return a.every(function(x,i){ return x===n[i]; }) ? n.slice(a.length) : null;
+}
+/* Lançamentos "mais" se somam na ordem de chegada: duas pessoas podem fotografar ao mesmo tempo e as duas fotos ficam. */
 function rzEfetivo(ents){
   var u={}, conf={}, ord=function(e){ return String(e.sv||e.quando||e.ts||''); };
-  ents.filter(function(e){ return e.tipo==='coleta'; }).sort(function(a,b){ return ord(a).localeCompare(ord(b)) || rzQuando(a).localeCompare(rzQuando(b)) || String(a.id).localeCompare(String(b.id)); }).forEach(function(e){
+  function por(k, e, p){   // valor novo no lugar do antigo; foto somada que quem corrigiu ainda não tinha visto continua
+    if(p && p.mm){
+      var cur=rzArr(p.novo), fica=p.so ? cur : (e.ant!=null && cur.length>rzArr(e.ant).length ? cur.slice(rzArr(e.ant).length) : []);
+      if(fica.length){ e=clone(e); e.novo=rzArr(e.novo).concat(fica); }
+      if(!e.mm && rzArr(e.novo).length>1){ e=clone(e); e.mm=1; }
+    }
+    u[k]=e;
+  }
+  ents.filter(function(e){ return e.tipo==='coleta'||e.tipo==='mais'; }).sort(function(a,b){ return ord(a).localeCompare(ord(b)) || rzQuando(a).localeCompare(rzQuando(b)) || String(a.id).localeCompare(String(b.id)); }).forEach(function(e){
     var k=rzChave(e), p=u[k];
-    if(!p || e.c){ u[k]=e; delete conf[k]; return; }
-    if(rzCompleta(p.novo, e.novo, e.k)){ if(!igual(p.novo,e.novo)) u[k]=e; return; }
+    if(e.tipo==='mais'){
+      var n=clone(p||e); n.tipo='coleta'; n.mm=1; if(!p) n.so=1;
+      n.novo=(p?rzArr(p.novo):[]).concat(rzArr(e.novo));
+      if(p){
+        if(p.disp!==e.disp) n.disp='';
+        if(e.c) n.c=1;
+        if(String(p.autor||'').split(', ').indexOf(e.autor||'')<0) n.autor=[p.autor,e.autor].filter(Boolean).join(', ');
+        if(rzQuando(e)>rzQuando(p)) n.quando=rzQuando(e);
+      }
+      u[k]=n; return;
+    }
+    if(!p || e.c || p.so){ por(k,e,p); delete conf[k]; return; }
+    if(rzCompleta(p.novo, e.novo, e.k)){ if(!igual(p.novo,e.novo)) por(k,e,p); return; }
     if(!rzVazio(e.novo) && !p.c && p.disp && p.disp===e.disp){   // correção do próprio lançamento
-      u[k]=e; if(conf[k]){ if(igual(conf[k][1].novo,e.novo)) delete conf[k]; else conf[k][0]=e; } return;
+      por(k,e,p); if(conf[k]){ if(igual(conf[k][1].novo,e.novo)) delete conf[k]; else conf[k][0]=e; } return;
     }
     if(!rzVazio(e.novo)) conf[k]=[p,e];      // tentativa sobre valor já salvo: não entra, fica para o pesquisador conferir
   });
@@ -12354,10 +12443,18 @@ function rzTravado(expId,b,t,k){
 }
 /* o valor que está valendo foi lançado neste aparelho? */
 function rzMeu(expId,b,t,k){
-  var v=norm(coletaGet(expId,b,t)[k]), ult=null;
-  EQ.lanc.forEach(function(e){ if(e.tipo==='coleta' && e.expId===expId && e.b===b && e.t===t && String(e.k)===String(k) && !rzVazio(e.novo)) ult=e; });
-  return !!(ult && igual(norm(ult.novo),v));
+  var v=norm(coletaGet(expId,b,t)[k]), ac=null;
+  EQ.lanc.forEach(function(e){ if(e.expId!==expId || e.b!==b || e.t!==t || String(e.k)!==String(k) || rzVazio(e.novo)) return;
+    if(e.tipo==='coleta') ac=e.novo; else if(e.tipo==='mais') ac=rzArr(ac).concat(rzArr(e.novo)); });
+  return ac!=null && igual(ac,v);
 }
+/* refazer a foto s: a que este aparelho somou e ainda não subiu pode; as outras seguem a regra de sempre */
+window.rzPedirFoto=function(k, s){
+  var C=window._coletaAtual; if(!C || !EQ || !isColab()) return true;
+  var pm=EQ.lanc.find(function(e){ return e.tipo==='mais' && !e.env && e.expId===C.expId && e.b===C.bloco && e.t===C.trat && String(e.k)===String(k); });
+  if(pm && s>=rzArr(pm.ant).length) return true;
+  return window.rzPedir(k);
+};
 var _rzLib={}; window.rzFechar=function(){ _rzLib={}; };
 function rzLib(expId,b,t,k){ return !!_rzLib[expId+'|'+b+'|'+t+'|'+k]; }
 /* toque num valor já salvo: o próprio pode ser corrigido, depois de confirmar */
@@ -12383,11 +12480,171 @@ function rzTravarTela(C){
   });
   if(n){ var d=document.createElement('div'); d.className='agx-note'; d.id='rz-trava'; d.style.margin='0 0 10px'; d.textContent='🔒 Já salvo na planilha da equipe. Para corrigir um valor seu, toque nele. O de outra pessoa, só o pesquisador altera.'; f.insertBefore(d, f.firstChild); }
 }
+/* ───────────── (v72) quem lançou cada valor e a segunda avaliação ─────────────
+   Quem discorda de um valor já lançado registra a sua avaliação ao lado ("outra"), com observação e foto.
+   O valor que está valendo não muda: o pesquisador compara e decide ("decide"). Tudo fica no Registro. */
+var _rzInfo={};
+function rzInfoChave(expId){ return 'info|'+(EQ?hChave(EQ):'')+'|'+expId; }
+function rzInfoLer(expId){
+  if(_rzInfo[expId] && _rzInfo[expId].eq===(EQ&&EQ.id)) return Promise.resolve(_rzInfo[expId]);
+  if(!EQ) return Promise.resolve(null); var eq=EQ;
+  return hdb().then(function(db){ return new Promise(function(res){ var r=db.transaction('h','readonly').objectStore('h').get(rzInfoChave(expId)); r.onsuccess=function(){ res(r.result?r.result.v:null); }; r.onerror=function(){ res(null); }; }); })
+    .catch(function(){ return null; }).then(function(v){ if(EQ!==eq) return null; return (_rzInfo[expId]=v||{eq:eq.id, q:{}, o:[], d:{}}); });
+}
+function rzInfoFazer(expId, ents, ef){
+  var I={eq:EQ.id, q:{}, o:[], d:{}};
+  Object.keys(ef.u).forEach(function(k){ var x=ef.u[k]; if(!rzVazio(x.novo)) I.q[k]=[x.autor||'', rzQuando(x), x.disp||'', x.c?1:0]; });
+  ents.forEach(function(e){ if(e.tipo==='outra') I.o.push(e); else if(e.tipo==='decide') (e.ids||[]).forEach(function(i){ I.d[i]=1; }); });
+  Object.keys(ef.conf).forEach(function(k){ I.o.push(ef.conf[k][1]); });
+  I.o=I.o.map(function(e){ return {id:e.id, b:e.b, t:e.t, k:String(e.k), novo:e.novo, autor:e.autor||'', disp:e.disp||'', ts:rzQuando(e), obs:e.obs||'', viu:e.viu||0}; });
+  return I;
+}
+function rzInfoGuardar(expId, I){
+  _rzInfo[expId]=I; var c=rzInfoChave(expId);
+  hdb().then(function(db){ db.transaction('h','readwrite').objectStore('h').put({c:c, v:I}); }).catch(function(e){ console.warn('quem lançou', e); });
+}
+/* segundas avaliações de um experimento: as da planilha mais as deste aparelho; de cada pessoa vale a mais nova */
+function rzOutras(expId, I, so){
+  var M={}, d={}, val=coletaLoad(); I=I||_rzInfo[expId]||{o:[],d:{}};
+  Object.keys(I.d||{}).forEach(function(i){ d[i]=1; }); (I.o||[]).forEach(function(e){ M[e.id]=e; });
+  (EQ?(isColab()?EQ.lanc:EQ.registro):[]).forEach(function(e){ if(Number(e.expId)!==Number(expId)) return;
+    if(e.tipo==='outra') M[e.id]=e; else if(e.tipo==='decide') (e.ids||[]).forEach(function(i){ d[i]=1; }); });
+  var P={}; Object.keys(M).forEach(function(i){ var e=M[i], c=rzChave(e)+'|'+(e.disp||e.autor)+'|'+e.autor; if(so && rzChave(e)!==so) return; if(!P[c] || String(P[c].ts)<String(e.ts)) P[c]=e; });
+  return Object.keys(P).map(function(c){ var e=P[c], at=norm((val[coletaKey(expId,e.b,e.t)]||{})[e.k]); return {e:e, dec:!!d[e.id], aberta:!d[e.id] && !igual(at,e.novo)}; })
+    .sort(function(a,b){ return String(a.e.ts).localeCompare(String(b.e.ts)); });
+}
+/* quem lançou o valor que está valendo: [nome, quando, meu?] */
+function rzQuem(expId,b,t,k){
+  var ch=b+'|'+t+'|'+k, q=((_rzInfo[expId]||{}).q||{})[ch], L=isColab()?EQ.lanc:EQ.registro, meu=null;
+  for(var i=L.length-1;i>=0;i--){ var e=L[i]; if((e.tipo==='coleta'||e.tipo==='mais') && e.lote!=='planilha' && Number(e.expId)===Number(expId) && rzChave(e)===ch && e.disp){ meu=e; break; } }
+  if(meu && (!q || String(meu.ts)>String(q[1])) && (isCoord() || !meu.env)) return [meu.tipo==='mais' && q && q[0].split(', ').indexOf(meu.autor||'')<0 ? q[0]+', '+meu.autor : (meu.tipo==='mais'&&q ? q[0] : meu.autor||''), meu.ts, true];
+  if(!q) return meu ? [meu.autor||'', meu.ts, true] : null;
+  return [q[0], q[1], q[2] ? q[2]===disp() : q[0]===autorAtual()];
+}
+/* (v73) leitura de outro dia: somar foto ou nota de hoje misturaria datas (a planta cresceu, a doença andou).
+   Devolve true se pode seguir na leitura aberta. */
+window.rzMesmoDia=function(k, oque){
+  var C=window._coletaAtual, vr=varDe(k); if(!C || !vr || !varRepete(vr)) return true;
+  var d=vr.leit; if(!d){ var q=EQ?rzQuem(C.expId,C.bloco,C.trat,k):null, ts=(q&&q[1])||(coletaGet(C.expId,C.bloco,C.trat)._meta||{}).ts, x=ts?new Date(ts):null; if(!x||isNaN(x)) return true; d=x.getFullYear()+('0'+(x.getMonth()+1)).slice(-2)+('0'+x.getDate()).slice(-2); }
+  if(d===hojeNum()) return true;
+  if(confirm('Esta leitura é de '+leitBR(d)+'. '+oque+' de hoje aqui misturaria dois dias diferentes.\n\nOK: ir para a leitura de hoje.\nCancelar: ficar nesta.')){ coletaNovaLeitura(String((vr._b||vr).id)); return false; }
+  return confirm('Registrar mesmo assim na leitura de '+leitBR(d)+'?');
+};
+function rzEvento(o){ o.id=uid('e'); o.ts=agora(); o.autor=autorAtual(); o.disp=disp(); if(isColab()){ o.pv=EQ.pv; EQ.lanc.push(o); } else { o.lote='direto'; EQ.registro.push(o); } salvar(); updUI(); return o; }
+/* (v74) avaliação às cegas: o colaborador vê QUE outra pessoa já avaliou, mas o valor só abre depois que ele lança o dele.
+   Data, texto e cobertura por foto não se escondem (não dependem do olho de quem avalia). */
+function rzCega(C, k){
+  if(!isColab()) return false; var vr=varDe(k); if(!vr || !varRepete(vr) || vr.tipo==='cob') return false;
+  if(EQ.viu && EQ.viu[rzViuCh(C,k)]) return false;   // tocou em "Ver a nota"
+  if(rzVazio(norm(coletaGet(C.expId,C.bloco,C.trat)[k]))) return false;
+  if(EQ.lanc.some(function(e){ return (e.tipo==='coleta'||e.tipo==='outra') && Number(e.expId)===Number(C.expId) && e.b===C.bloco && e.t===C.trat && String(e.k)===String(k) && !rzVazio(e.novo); })) return false;
+  var q=rzQuem(C.expId,C.bloco,C.trat,k); return !(q && q[2]);
+}
+window.rzResumo=function(C, k, so){   // quem avaliou esta parcela e quantas cada um fez
+  if(!EQ) return {aqui:null, pessoas:''};
+  var Q=(_rzInfo[C.expId]||{}).q||{}, N={}, q=Q[C.bloco+'|'+C.trat+'|'+k], a=q&&q[0]?[q[0], brDH(q[1])]:null;
+  if(!a && !so){ var r=rzQuem(C.expId,C.bloco,C.trat,k); if(r) a=[r[0], brDH(r[1])]; }
+  if(so) return {aqui:a};
+  Object.keys(Q).forEach(function(c){ var p=c.split('|'); if(p.slice(2).join('|')===String(k)) N[Q[c][0]||'?']=(N[Q[c][0]||'?']||0)+1; });
+  return {aqui:a, pessoas:Object.keys(N).sort(function(x,y){ return N[y]-N[x]; }).map(function(x){ return x+' '+N[x]; }).join(', ')};
+};
+function rzViuCh(C,k){ return C.expId+'|'+C.bloco+'|'+C.trat+'|'+k; }
+function rzEsconder(C, card, k){
+  [].forEach.call(card.querySelectorAll('.cv-leit button'), function(b){   // botões das leituras também mostram o valor
+    var m=String(b.getAttribute('onclick')).match(/'([^']+)','([^']+)'/), x=b.querySelector('b'); if(m && x && rzCega(C, m[2]==='1'?m[1]:m[1]+'#'+m[2])) x.textContent='✓';
+  });
+  if(!rzCega(C,k)) return false;
+  card.classList.add('cega');
+  [].forEach.call(card.children, function(x){ if(x.hasAttribute('data-var') || x.querySelector('[data-var]') || x.classList.contains('cv-notas')) x.style.display='none'; });   // o campo segue na ficha com o valor, só não aparece
+  return true;
+}
+/* embaixo de cada campo já preenchido: quem lançou, as outras avaliações e o botão para registrar a sua */
+function rzCartoes(C){
+  var f=$('coleta-form'); if(!f || !C || !EQ || !(window.gdTemRaiz && window.gdTemRaiz())) return;
+  f.querySelectorAll('.cv-card').forEach(function(card){ rzEsconder(C, card, card.id.replace('cv-card-','')); });
+  if(!_rzInfo[C.expId] || _rzInfo[C.expId].eq!==EQ.id){ rzInfoLer(C.expId).then(function(I){ if(I && window._coletaAtual===C){ rzCartoes(C); coletaSeq(); } }); return; }
+  var dados=coletaGet(C.expId,C.bloco,C.trat);
+  f.querySelectorAll('.rz-quem').forEach(function(x){ x.remove(); });
+  f.querySelectorAll('.cv-card').forEach(function(card){
+    var k=card.id.replace('cv-card-',''), vr=varDe(k); if(!vr) return;
+    var v=dados[k], O=rzOutras(C.expId, null, C.bloco+'|'+C.trat+'|'+k); if(rzVazio(norm(v)) && !O.length) return;
+    var q=rzQuem(C.expId,C.bloco,C.trat,k), ab=O.filter(function(x){ return x.aberta; }), h='';
+    if(rzCega(C,k)){
+      var ja=[]; [q&&q[0]].concat(O.map(function(x){ return x.e.autor; })).forEach(function(n){ if(n && ja.indexOf(n)<0) ja.push(n); });
+      var dc=document.createElement('div'); dc.className='rz-quem';
+      dc.innerHTML='<div>👤 <b>'+esc(ja.join(' e ')||'Outra pessoa')+'</b> já avaliou'+(q?' · '+brDH(q[1]):'')+'</div><div>Não precisa avaliar de novo: siga para a próxima. Para conferir, lance a sua sem olhar ou veja a nota.</div><button type="button" data-min="1">✎ Avaliar sem olhar</button><button type="button" data-ver="1">👁 Ver a nota</button>';
+      card.appendChild(dc); dc.querySelector('[data-min]').onclick=function(){ rzMinha(C, vr, k); };
+      dc.querySelector('[data-ver]').onclick=function(){ EQ.viu=EQ.viu||{}; EQ.viu[rzViuCh(C,k)]=1; salvar(); coletaSalvar(true, true); coletaRender(); }; return;
+    }
+    if(q) h+='<div>👤 '+esc(String(q[0]||'?').replace(/, ([^,]*)$/,' e $1'))+(/, /.test(q[0])?' lançaram <b>':' lançou <b>')+esc(fmtVal(v,k))+'</b> · '+brDH(q[1])+'</div>';
+    O.forEach(function(x){
+      h+='<div class="rz-outra'+(x.aberta?'':' ok')+'">⚖ '+esc(x.e.autor||'?')+' avaliou <b>'+esc(fmtVal(x.e.novo,k))+'</b> · '+brDH(x.e.ts)+(x.e.viu?' · depois de ver a nota':'')+(x.aberta?'':!x.dec&&igual(x.e.novo,v)?' · igual':' · conferido')+(x.e.obs?'<br><i>'+esc(x.e.obs)+'</i>':'')+
+        (x.aberta&&isCoord()?'<br><button type="button" data-us="'+esc(x.e.id)+'">Usar este</button>':'')+'</div>';
+    });
+    if(ab.length && isCoord()){
+      var ns=[v].concat(ab.map(function(x){ return x.e.novo; })), pode=vr.tipo!=='data'&&vr.tipo!=='txt'&&ns.every(function(y){ return typeof rzValor(y,vr)==='number'; });
+      if(varEscala(vr)&&pode){ var nn=ns.map(function(y){ return rzValor(y,vr); }), df=Math.max.apply(null,nn)-Math.min.apply(null,nn); h+='<div>Sugestão: '+(df<2?'diferença pequena, use a média.':'diferença de '+String(df).replace('.',',')+' pontos, volte à parcela antes de decidir.')+'</div>'; }
+      h+='<button type="button" data-us="fica">Manter o atual</button>'+(pode?'<button type="button" data-us="media">Usar a média</button>':'');
+    } else if(ab.length) h+='<div style="color:var(--yel)">O pesquisador vai comparar e decidir. Por enquanto vale o primeiro.</div>';
+    if(q && !q[2] && vr.tipo!=='cob' && !(isCoord()&&ab.length)) h+='<button type="button" data-min="1">⚖ '+(O.some(function(x){ return (x.e.disp||'')===disp(); })?'Alterar a minha avaliação':'Achei diferente: lançar a minha')+'</button>';
+    if(!h) return;
+    var d=document.createElement('div'); d.className='rz-quem'; d.innerHTML=h; card.appendChild(d);
+    var m=d.querySelector('[data-min]'); if(m) m.onclick=function(){ rzMinha(C, vr, k); };
+    d.querySelectorAll('[data-us]').forEach(function(bt){ bt.onclick=function(){ rzDecidir(C, vr, k, bt.getAttribute('data-us'), ab); }; });
+  });
+}
+function rzDecidir(C, vr, k, qual, ab){
+  var v=coletaGet(C.expId,C.bloco,C.trat)[k], novo=null, esc1=ab.filter(function(x){ return x.e.id===qual; })[0];
+  if(esc1) novo=clone(esc1.e.novo);
+  else if(qual==='media'){ var ns=[v].concat(ab.map(function(x){ return x.e.novo; })).map(function(y){ return rzValor(y,vr); }), m=ns.reduce(function(a,b){ return a+b; },0)/ns.length; novo=String(Math.round(m*100)/100).replace('.',','); }
+  if(novo!=null && !confirm(vr.name+': trocar '+fmtVal(v,k)+' por '+fmtVal(novo,k)+'?\n\nTodas as avaliações continuam guardadas no histórico.')) return;
+  coletaSalvar(true, true);
+  if(novo!=null){ var d=coletaGet(C.expId,C.bloco,C.trat), o={}; Object.keys(d).forEach(function(x){ if(x!=='_meta') o[x]=d[x]; }); o[k]=novo; coletaSet(C.expId,C.bloco,C.trat,o); }
+  rzEvento({tipo:'decide', expId:C.expId, b:C.bloco, t:C.trat, k:String(k), ids:ab.map(function(x){ return x.e.id; }), novo:novo});
+  coletaRender(); msg(novo!=null?'✓ Valor trocado para '+fmtVal(novo,k):'✓ Mantido '+fmtVal(v,k));
+}
+function rzMinha(C, vr, k){
+  if(!window.rzMesmoDia(k, 'Uma avaliação')) return;
+  coletaSalvar(true, true);
+  var v=coletaGet(C.expId,C.bloco,C.trat)[k], q=rzQuem(C.expId,C.bloco,C.trat,k)||['?',''], e=varEscala(vr), nv=vr.tipo==='sub'&&vr.sub>1?vr.sub:1, h='', fotos=[], cega=rzCega(C,k), viu=isColab()&&!cega;
+  h='<div class="agx-sec"><div class="gd-st" style="font-size:13px;margin-bottom:8px">'+(cega?esc(q[0])+' já avaliou esta parcela. Avalie sem olhar: o valor aparece depois que você registrar.':esc(q[0])+' lançou <b>'+esc(fmtVal(v,k))+'</b>'+(q[1]?' em '+brDH(q[1]):'')+'. Esse valor continua; a sua avaliação fica registrada ao lado.')+'</div>';
+  if(e && nv===1 && e[1]-e[0]<=10){ h+='<div class="cv-notas" id="rz-nt">'; for(var i=e[0];i<=e[1];i++) h+='<button type="button">'+i+'</button>'; h+='</div><input type="hidden" class="rz-v">'; }
+  else { h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:6px">'; for(var j=0;j<nv;j++) h+='<input class="agx-inp rz-v" style="font-size:18px;min-height:44px" '+(vr.tipo==='data'?'type="date"':'type="text"'+(vr.tipo==='txt'?'':' inputmode="decimal"'))+' placeholder="'+(nv>1?'Sub '+(j+1):'Minha avaliação'+(vr.unit?' ('+esc(vr.unit)+')':''))+'">'; h+='</div>'; }
+  h+='<input class="agx-inp" id="rz-obs" style="width:100%;box-sizing:border-box;margin-top:8px" placeholder="Observação (opcional)">'+
+     '<div id="rz-ft" class="agx-note"></div><div class="gd-row"><button class="agx-btn" id="rz-foto">📷 Anexar foto</button><button class="agx-btn pri" id="rz-ok">✓ Registrar a minha</button></div></div>';
+  var bg=modal('eq-minha','⚖ '+esc(vr.name), h), nt=bg.querySelector('#rz-nt');
+  if(nt) nt.onclick=function(ev){ var b=ev.target.closest('button'); if(!b) return; bg.querySelector('.rz-v').value=b.textContent; [].forEach.call(nt.children, function(x){ x.classList.toggle('on', x===b); }); };
+  bg.querySelector('#rz-foto').onclick=function(){ escolherFoto().then(function(fs){ fotos=fotos.concat(fs); bg.querySelector('#rz-ft').textContent=fotos.length?'📷 '+fotos.length+' foto(s) para anexar':''; }); };
+  bg.querySelector('#rz-ok').onclick=function(){
+    var L=[].map.call(bg.querySelectorAll('.rz-v'), function(i){ return i.value.trim(); }), exp=expDe(C.expId), ruim='';
+    L.forEach(function(x){ var r=coletaConfere(exp, vr, x, {}); if(r.erro) ruim=r.erro; }); if(ruim){ msg('✕ '+ruim,'tr',4000); return; }
+    var n=norm(nv>1?L:L[0]); if(n==null){ msg('Lance o valor da sua avaliação','ty'); return; }
+    if(!cega && !viu && igual(n,v)){ msg('É o mesmo valor que já está lançado: não precisa registrar','ty',4000); return; }
+    rzEvento({tipo:'outra', expId:C.expId, b:C.bloco, t:C.trat, k:String(k), ant:norm(v), novo:n, obs:bg.querySelector('#rz-obs').value.trim(), viu:viu?1:0, gps:posAtual()});
+    fechar('eq-minha');
+    (fotos.length ? anexarFotos(fotos, {expId:C.expId, b:C.bloco, t:C.trat, leg:'Outra avaliação '+vr.name}) : Promise.resolve()).then(function(){
+      if(window._coletaAtual) coletaRender(); var nd=typeof rzValor(n,vr)==='number'&&typeof rzValor(v,vr)==='number' ? Math.abs(rzValor(n,vr)-rzValor(v,vr)) : 0;
+      if(igual(n,v)) msg('✓ Registrada. Deu igual à de '+q[0], null, 4000);
+      else msg('✓ Registrada. '+q[0]+': '+fmtVal(v,k)+' · você: '+fmtVal(n,k)+(e&&nd>=2?'. Diferença grande: olhe a parcela de novo':'')+'. O pesquisador decide', e&&nd>=2?'ty':null, 7000);
+    });
+  };
+}
+/* lista para o pesquisador: parcelas com avaliações diferentes, em aberto */
+window.eqDivergencias=function(){
+  var EX=(window.exps||[]);
+  return Promise.all(EX.map(function(e){ return rzInfoLer(e.id); })).then(function(){
+    var L=[]; EX.forEach(function(e){ rzOutras(e.id).forEach(function(x){ if(x.aberta) L.push({x:x, e:e}); }); });
+    var bg=modal('eq-dvg','⚖ Avaliações diferentes', '<div class="agx-sec">'+(L.length?L.map(function(o,i){ var a=o.x.e, v=coletaGet(o.e.id,a.b,a.t)[a.k], q=rzQuem(o.e.id,a.b,a.t,a.k)||['?'];
+      return '<div class="gd-li" data-i="'+i+'"><span style="flex:1"><b>Parcela '+esc(coletaNumero(o.e,a.b,a.t))+'</b> · '+esc(varNome(a.k))+'<br>'+esc(q[0])+' '+esc(fmtVal(v,a.k))+' × '+esc(a.autor)+' '+esc(fmtVal(a.novo,a.k))+'</span>›</div>'; }).join(''):'<div class="agx-note">Nenhuma avaliação diferente para conferir.</div>')+'</div>');
+    bg.querySelectorAll('[data-i]').forEach(function(d){ d.onclick=function(){ var o=L[+d.getAttribute('data-i')], a=o.x.e; fechar('eq-dvg'); var g=$('gd-modal'); if(g) g.classList.remove('on'); coletaFocar(o.e.id, a.k); abrirColetaModal(o.e, a.b, a.t, o.e.tratNames[a.t-1]||('T'+a.t), '#3fb950'); }; });
+    return L.length;
+  });
+};
 /* o que este aparelho tem para pôr na planilha raiz */
 function rzMeus(expId, nomeF, fotoOk, criando){
   if(!EQ) return Promise.resolve([]);
   var L=(isColab()?EQ.lanc:EQ.registro.filter(function(e){ return e.lote!=='planilha'; })).filter(function(e){
-    return Number(e.expId)===Number(expId) && (e.tipo==='coleta'||e.tipo==='manejo'||e.tipo==='foto') && !(e.tipo==='coleta' && !e.env && rzAberta(expId,e)); }).map(clone);   // o que está sendo digitado só sobe ao sair da parcela
+    return Number(e.expId)===Number(expId) && (e.tipo==='coleta'||e.tipo==='mais'||e.tipo==='outra'||e.tipo==='decide'||e.tipo==='manejo'||e.tipo==='foto') && !((e.tipo==='coleta'||e.tipo==='mais') && !e.env && rzAberta(expId,e)); }).map(clone);   // o que está sendo digitado só sobe ao sair da parcela
   if(isCoord()){
     var ef=rzEfetivo(L).u, data=coletaLoad(), pre=expId+'_B';
     Object.keys(data).forEach(function(pk){
@@ -12397,6 +12654,7 @@ function rzMeus(expId, nomeF, fotoOk, criando){
         if(k==='_meta') return;
         var v=norm(data[pk][k]), x=ef[m[1]+'|'+m[2]+'|'+k], mt=data[pk]._meta||{};
         if(v==null || (x && (!criando || igual(x.novo,v)))) return;
+        if(criando) L=L.filter(function(e){ return !(e.tipo==='mais' && rzChave(e)===m[1]+'|'+m[2]+'|'+k); });   // o valor cheio já traz as fotos somadas
         L.push({id:'b_'+expId+'_'+m[1]+'_'+m[2]+'_'+k, base:!x, tipo:'coleta', ts:x?agora():(mt.ts||EQ.criado), autor:mt.autor||autorAtual(), expId:Number(expId), b:+m[1], t:+m[2], k:String(k), ant:null, novo:v});
       });
     });
@@ -12422,11 +12680,18 @@ function rzMontar(expId, ents){
   var dh=function(ts){ var d=new Date(ts); return isNaN(d)?['','']:[d.toLocaleDateString('pt-BR'), d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})]; };
   var fora=rzFora(ents,'foto',function(x){ return x.fotoId; });
   var fotos=ents.filter(function(x){ return x.tipo==='foto'&&x.acao==='add'&&!fora[x.fotoId]; });
+  var I=rzInfoFazer(expId, ents, ef), DV={}, DT=[], ulO={};   // avaliações diferentes: em aberto (Dados) e todas (aba própria)
+  I.o.sort(function(a,b){ return String(a.ts).localeCompare(String(b.ts)); }).forEach(function(o){ ulO[rzChave(o)+'|'+(o.disp||o.autor)+'|'+o.autor]=o.id; });
+  I.o.forEach(function(o){
+    var x=ef.u[rzChave(o)]||{}, vr=varDe(o.k), ab=ulO[rzChave(o)+'|'+(o.disp||o.autor)+'|'+o.autor]===o.id && !I.d[o.id] && !igual(x.novo,o.novo), q=dh(o.ts);
+    if(ab) (DV[rzChave(o)]=DV[rzChave(o)]||[]).push(o);
+    DT.push([numParcela(expId,o.b,o.t), o.b, trat(o.t), varNome(o.k), rzValor(x.novo,vr), x.autor||'', rzValor(o.novo,vr), o.autor, q[0], q[1], o.obs, (ab?'para conferir':I.d[o.id]?'conferido':igual(x.novo,o.novo)?'igual':'trocada pela mais nova')+(o.viu?' (depois de ver a nota)':'')]);
+  });
   var L=[];
   ((e&&e.allocs)||[]).forEach(function(al, bi){ (al||[]).forEach(function(tz, pos){
     if(tz==null||tz<0) return; var b=bi+1, t=tz+1, quem={}, ult='';
     var vals=vs.map(function(v){ var x=ef.u[b+'|'+t+'|'+v.id]; if(!x||x.novo==null) return ''; quem[x.autor||'']=1; if(rzQuando(x)>ult) ult=rzQuando(x); return rzValor(x.novo, v); });
-    var cf=vs.filter(function(v){ return ef.conf[b+'|'+t+'|'+v.id]; }).map(function(v){ var c=ef.conf[b+'|'+t+'|'+v.id]; return v.name+': '+c[0].autor+' '+rzValor(c[0].novo,v)+' × '+c[1].autor+' '+rzValor(c[1].novo,v); });
+    var cf=vs.filter(function(v){ return DV[b+'|'+t+'|'+v.id]; }).map(function(v){ var k=b+'|'+t+'|'+v.id, x=ef.u[k]||{}; return v.name+': '+(x.autor||'')+' '+rzValor(x.novo,v)+' × '+DV[k].map(function(o){ return o.autor+' '+rzValor(o.novo,v); }).join(' × '); });
     var u=ult?dh(ult):['',''];
     L.push({b:b, p:numParcela(expId,b,t), i:pos, r:[numParcela(expId,b,t), b, t, trat(t)].concat(vals, [Object.keys(quem).join(', '), (u[0]+' '+u[1]).trim(), fotos.filter(function(f){ return f.b===b&&f.t===t; }).length||'', cf.join('; ')])});
   }); });
@@ -12434,14 +12699,15 @@ function rzMontar(expId, ents){
   var wb=XLSX.utils.book_new(), W=function(ws, a){ ws['!cols']=a.map(function(w){ return {wch:w}; }); return ws; };
   XLSX.utils.book_append_sheet(wb, W(XLSX.utils.aoa_to_sheet([['Parcela','Bloco','Trat. nº','Tratamento'].concat(vs.map(rot), ['Quem avaliou','Último lançamento','Nº de fotos','Conferir'])].concat(L.map(function(x){ return x.r; }))),
     [8,6,8,26].concat(vs.map(function(){ return 14; }),[22,17,10,40])), 'Dados');
+  if(DT.length) XLSX.utils.book_append_sheet(wb, W(XLSX.utils.aoa_to_sheet([['Parcela','Bloco','Tratamento','Avaliação','Valor que vale','De quem','Outra avaliação','De quem','Data','Hora','Observação','Situação']].concat(DT)),[8,6,26,30,13,16,14,16,11,7,40,13]), 'Avaliações diferentes');
   var F=fotos.map(function(f){ var q=dh(f.ts); return [f.b&&f.t?numParcela(expId,f.b,f.t):'', f.b||'', trat(f.t), f.leg||'', q[0], q[1], f.autor||'', f.arq||'']; });
   var wf=XLSX.utils.aoa_to_sheet([['Parcela','Bloco','Tratamento','Avaliação','Data','Hora','Quem','Arquivo da foto']].concat(F));
   fotos.forEach(function(f,i){ if(f.link){ var c=wf['H'+(i+2)]; if(c) c.l={Target:f.link}; } });
   XLSX.utils.book_append_sheet(wb, W(wf,[8,6,26,20,11,7,16,70]), 'Fotos');
   var G=ents.slice().sort(function(a,b){ return rzQuando(a).localeCompare(rzQuando(b)); }).map(function(x){
     var q=dh(rzQuando(x)), vr=x.k!=null?varDe(x.k):null;
-    return [q[0], q[1], x.autor||'', x.b&&x.t?numParcela(expId,x.b,x.t):'', x.b||'', trat(x.t), x.tipo==='coleta'?varNome(x.k):x.tipo==='foto'?'Foto '+(x.acao==='del'?'removida':x.arq||''):'Manejo '+((x.rec&&x.rec.op)||''),
-      x.tipo==='coleta'?rzValor(x.ant,vr):'', x.tipo==='coleta'?rzValor(x.novo,vr):'', JSON.stringify(x)];
+    return [q[0], q[1], x.autor||'', x.b&&x.t?numParcela(expId,x.b,x.t):'', x.b||'', trat(x.t), x.tipo==='coleta'?varNome(x.k):x.tipo==='mais'?varNome(x.k)+' · foto a mais':x.tipo==='outra'?varNome(x.k)+' · outra avaliação':x.tipo==='decide'?varNome(x.k)+' · decisão do pesquisador':x.tipo==='foto'?'Foto '+(x.acao==='del'?'removida':x.arq||''):'Manejo '+((x.rec&&x.rec.op)||''),
+      (x.tipo==='coleta'||x.tipo==='mais'||x.tipo==='outra')?rzValor(x.ant,vr):'', (x.tipo==='coleta'||x.tipo==='mais'||x.tipo==='outra'||x.tipo==='decide')?rzValor(x.novo,vr):'', JSON.stringify(x)];
   });
   XLSX.utils.book_append_sheet(wb, W(XLSX.utils.aoa_to_sheet([['Data','Hora','Quem','Parcela','Bloco','Tratamento','O quê','Antes','Valor','uso do app (não alterar)']].concat(G)),[11,7,16,8,6,26,34,10,10,24]), 'Registro');
   return new Blob([XLSX.write(wb, {bookType:'xlsx', type:'array', compression:true})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -12458,11 +12724,12 @@ function rzAberta(expId, x){ var C=window._coletaAtual; return !!(C && Number(C.
 function rzOcupado(){ var m=$('coleta-modal'); return !!(m && m.offsetParent!==null || m && getComputedStyle(m).display!=='none' && getComputedStyle(m).visibility!=='hidden' && m.getBoundingClientRect().height>0); }
 /* traz para este aparelho o que os outros lançaram */
 function rzAplicar(expId, ents){
-  var ef=rzEfetivo(ents), data=coletaLoad(), n=0, rec=0, falta=false, quem={};
+  var ef=rzEfetivo(ents), data=coletaLoad(), n=0, rec=0, falta=false, quem={}, I0=_rzInfo[expId], I=rzInfoFazer(expId, ents, ef);
+  rzInfoGuardar(expId, I);
   Object.keys(ef.u).forEach(function(k){
     var x=ef.u[k], at=norm((data[coletaKey(expId,x.b,x.t)]||{})[x.k]); if(igual(at,norm(x.novo))) return;
     if(rzAberta(expId,x)){ falta=true; return; }
-    if(isColab() && !rzVazio(at) && !x.c && x.disp!==disp()) rec++;
+    if(isColab() && !rzVazio(at) && !x.c && x.disp!==disp() && !(x.mm && rzArr(at).every(function(y){ return x.novo.indexOf(y)>=0; }))) rec++;
     gravarValor(data, Number(expId), x.b, x.t, x.k, x.novo, x.autor, rzQuando(x)); n++; quem[x.autor||'?']=1;
     if(isCoord()) EQ.registro.push({id:uid('e'), tipo:'coleta', ts:agora(), autor:x.autor, por:'planilha da equipe', lote:'planilha', expId:Number(expId), b:x.b, t:x.t, k:String(x.k), ant:at, novo:clone(x.novo), quando:rzQuando(x), gps:x.gps||null, origem:x.id});
   });
@@ -12473,6 +12740,11 @@ function rzAplicar(expId, ents){
     _mute=true; try{ coletaSave(data); } finally { _mute=false; }
     salvar(); try{ drawExp(expDe(expId)); }catch(x){} try{ renderExpPanel(); }catch(x){}
   }
+  if(isCoord() && I0 && I0.eq===EQ.id){   // avisa só o que chegou agora
+    var tinha={}, nv={}, q0=0; I0.o.forEach(function(e){ tinha[e.id]=1; }); I.o.forEach(function(e){ if(!tinha[e.id] && e.disp!==disp() && !I.d[e.id]){ nv[e.autor]=1; q0++; } });
+    if(q0) msg('⚖ '+Object.keys(nv).join(', ')+': '+q0+' avaliação(ões) diferente(s) para você conferir (☁️ → Avaliações diferentes)','ty',9000);
+  }
+  if(window._coletaAtual && Number(window._coletaAtual.expId)===Number(expId)) try{ rzCartoes(window._coletaAtual); coletaSeq(); }catch(x){}
   if(rec) msg('🔒 '+rec+' valor(es) seu(s) não entraram: a parcela já tinha dado salvo. O pesquisador vê a diferença na coluna "Conferir"','ty',9000);
   return {n:n, falta:falta, quem:Object.keys(quem), conf:Object.keys(ef.conf).length};
 }
@@ -12532,9 +12804,9 @@ function exportarHistoricoXLSX(){
   var rows=[['Data/hora','Tipo','Lote','Autor','Aceito por','Experimento','Bloco','Tratamento','Parcela','Variável','Antes','Depois','Lançado em','Lat','Lng','Precisão (m)']];
   EQ.registro.forEach(function(e){
     var e2=expDe(e.expId);
-    var tipo = e.tipo==='coleta'?'Valor':e.tipo==='recusa'?'Recusado':e.tipo==='manejo'?'Manejo '+(e.acao==='del'?'removido':'adicionado'):e.tipo==='foto'?'Foto '+(e.acao==='del'?'removida':'adicionada'):e.tipo;
-    var antes = e.tipo==='manejo' ? '' : (e.tipo==='coleta'||e.tipo==='recusa' ? fmtVal(e.ant,e.k) : '');
-    var depois = e.tipo==='manejo' ? [e.rec&&e.rec.op, brData(e.rec&&e.rec.data), e.rec&&e.rec.prod, e.rec&&e.rec.dose, e.rec&&e.rec.un].filter(Boolean).join(' ') : (e.tipo==='coleta'||e.tipo==='recusa' ? fmtVal(e.novo,e.k) : (e.fotoId||''));
+    var tipo = e.tipo==='coleta'?'Valor':e.tipo==='mais'?'Foto a mais':e.tipo==='outra'?'Outra avaliação':e.tipo==='decide'?'Decisão':e.tipo==='recusa'?'Recusado':e.tipo==='manejo'?'Manejo '+(e.acao==='del'?'removido':'adicionado'):e.tipo==='foto'?'Foto '+(e.acao==='del'?'removida':'adicionada'):e.tipo;
+    var antes = e.tipo==='manejo' ? '' : (e.tipo==='coleta'||e.tipo==='mais'||e.tipo==='recusa' ? fmtVal(e.ant,e.k) : '');
+    var depois = e.tipo==='manejo' ? [e.rec&&e.rec.op, brData(e.rec&&e.rec.data), e.rec&&e.rec.prod, e.rec&&e.rec.dose, e.rec&&e.rec.un].filter(Boolean).join(' ') : (e.tipo==='coleta'||e.tipo==='mais'||e.tipo==='outra'||e.tipo==='decide'||e.tipo==='recusa' ? fmtVal(e.novo,e.k) : (e.fotoId||''));
     rows.push([brDH(e.ts), tipo, e.lote==='direto'?'direto':(e.lote||''), e.autor||'', e.por||'', e2?e2.name:(e.expId||''), e.b||'', e.t||'',
       e.b?parcRot(e.expId,e.b,e.t):'', e.k?varNome(e.k):'', antes, depois, e.quando?brDH(e.quando):'',
       e.gps?e.gps.lat:'', e.gps?e.gps.lng:'', e.gps?e.gps.acc:'']);
@@ -12755,7 +13027,7 @@ function instalarGanchosUI(){
         var ctx={expId:C.expId, b:C.bloco, t:C.trat};
         $('eq-col-foto').onclick=function(){ escolherFoto().then(function(fs){ return anexarFotos(fs, ctx); }).then(function(){ carregarThumbsParcela(ctx); }); };
         carregarThumbsParcela(ctx);
-        rzTravarTela(C);
+        rzTravarTela(C); rzCartoes(C);
       }
     }catch(e){ console.warn('eq coleta', e); }
     return r;
@@ -12924,13 +13196,16 @@ function pacoteDe(expIds, para, nomeConta){
 }
 
 /* (v62) foto da cobertura verde: entra como foto da parcela e substitui a anterior da mesma leitura */
-function salvarFotoCob(canvas, dataURL, ctx, cob, leg){
+function salvarFotoCob(canvas, dataURL, ctx, cob, leg, troca){   // troca: valor da foto refeita; null = foto a mais, não substitui nenhuma
   pedirPos();
   var meta={id:uid('f'), eq:EQ?EQ.id:null, proj:EQ?null:projId(), expId:ctx.expId, b:ctx.b, t:ctx.t,
     manejoId:null, ctx:'parcela', ts:agora(), autor:autorAtual(), disp:disp(), gps:posAtual(), leg:leg||'',
     w:canvas.width, h:canvas.height, thumb:miniatura(canvas), cob:cob};
   return FOTOS.doProjeto().then(function(all){
-    var velhas=all.filter(function(m){ return m.cob && m.expId===ctx.expId && m.b===ctx.b && m.t===ctx.t && m.cob.v===cob.v && (m.cob.s||0)===(cob.s||0); });
+    var velhas=all.filter(function(m){ return m.cob && m.expId===ctx.expId && m.b===ctx.b && m.t===ctx.t && m.cob.v===cob.v; });
+    if(troca===null) velhas=[];
+    else { var mes=velhas.filter(function(m){ return (m.cob.s||0)===(cob.s||0); }), pc=function(m){ return !troca || String(m.cob.pct).replace('.',',').replace(/,0$/,'')===String(troca).replace(/,0$/,''); };
+      var ig=mes.filter(pc); velhas=ig.length ? ig : (troca ? velhas.filter(pc).slice(0,1) : []); }
     return FOTOS.put(meta, dataURL).then(function(){
       logFoto('add', meta);
       return Promise.all(velhas.map(function(m){ return FOTOS.del(m.id).then(function(){ logFoto('del', m); }).catch(function(){}); }));
@@ -13631,7 +13906,7 @@ function sincExp(expId, r){
   function volta(t){
     return Promise.all([cabeca(), Z.meus(expId, nomeFoto, fotoNoDrive(), false)]).then(function(x){
       var rev=x[0], meus=x[1], sig=hashTxt(meus.map(function(e){ return e.id+e.ts; }).join());
-      if(!t && r.rev===rev && r.sig===sig) return {env:0, n:0, quem:[], conf:0};
+      if(!t && r.rev===rev && r.sig===sig && r.inf) return {env:0, n:0, quem:[], conf:0};
       return abrirCofre(r).then(function(C){
         var mem=_rzMem[r.file];
         return (mem && mem.rev===rev ? Promise.resolve(mem.ents) : baixarXlsx(url+'?alt=media').then(function(L){ _rzMem[r.file]={rev:rev, ents:L}; return L; })).catch(function(e){
@@ -13648,7 +13923,7 @@ function sincExp(expId, r){
         if(!falta){
           if(mapaId()!==mapa0) return {env:0, n:0, quem:[], conf:0};
           var a=Z.aplicar(expId, ents); a.env=Z.marcar(ents);
-          return guardarCofre(expId, r, ents).then(function(){ r.rev=a.falta?null:rev; r.sig=sig; gravar(); return a; });
+          return guardarCofre(expId, r, ents).then(function(){ r.rev=a.falta?null:rev; r.sig=sig; r.inf=1; gravar(); return a; });
         }
         if(t>=6) throw new Error('muita gente gravando ao mesmo tempo; tente de novo em instantes');
         return cabeca().then(function(rv2){
@@ -13873,6 +14148,7 @@ if(c && c.raiz) h+='<div class="gd-st">2. Planilha da equipe: '+(raizLiberada(c)
          (rec.raiz && Object.keys(rec.raiz).length ? '<div class="gd-st">📋 Planilha da equipe (todos na mesma): '+Object.keys(rec.raiz).map(function(x){ var e=(window.exps||[]).filter(function(y){ return String(y.id)===x; })[0]; return '<a href="https://drive.google.com/file/d/'+esc(rec.raiz[x].file)+'/view" target="_blank" rel="noopener" style="color:#64b5f6">'+esc(e?e.name:'Exp '+x)+'</a>'; }).join(' · ')+'</div><div class="agx-note" style="margin:4px 0 6px">O que a equipe lança entra sozinho neste mapa enquanto ele está aberto e conectado. O botão abaixo só serve para coletas do jeito antigo.</div>' :
          '<div class="agx-note" style="margin:0 0 6px">Convide as pessoas abaixo: todas trabalham na mesma planilha do experimento. O botão "Receber" serve para coletas do jeito antigo (contrib_…).</div>')+
          ''+
+         '<div class="gd-row"><button class="agx-btn" id="gd-dvg">⚖ Avaliações diferentes para conferir</button></div>'+
          '<div class="gd-row"><button class="agx-btn pri" id="gd-receber"'+(tokOk()?'':' disabled')+'>☁️ Receber coletas do Drive</button></div></div>';
     }
     /* (v62) convite por pessoa, com os experimentos escolhidos */
@@ -13929,6 +14205,7 @@ if(c && c.raiz) h+='<div class="gd-st">2. Planilha da equipe: '+(raizLiberada(c)
     ocupado(bt, 'Baixando…', baixarDoDrive()).then(function(){ msg('✓ Versão do Drive aberta'); abrirPainel(true); }).catch(falha);
   });
   on('gd-fotos', function(bt){ ocupado(bt, 'Enviando…', enviarFotos()).then(function(n){ if(!n) msg('Nenhuma foto nova para enviar'); abrirPainel(true); }).catch(falha); });
+  on('gd-dvg', function(){ window.eqDivergencias(); });
   on('gd-receber', function(){ receberDoDrive(); });
   on('gd-pac', function(){ if(c && c.pacoteFile) atualizarPacote(); else abrirPacoteDoDrive(); });
   on('gd-lib', function(){ liberarColetas(); });
@@ -14389,7 +14666,7 @@ function fecharTudo(){
   S=null;
 }
 function tituloHTML(){
-  var nm=S.vr.name+(nSub(S.vr)>1?' · foto '+(S.s+1)+' de '+nSub(S.vr):'');
+  var nm=S.vr.name+(S.mais?' · mais uma foto ('+(S.s+1)+'ª)':nSub(S.vr)>1?' · foto '+(S.s+1)+' de '+nSub(S.vr):'');
   var C=window._coletaAtual, e=S.exp;
   var parc=C?('T'+C.trat+' — '+(C.tratNome||'')+(e&&e.delin!=='NONE'?' · Bloco '+C.bloco:'')):'';
   return '<b>📷 '+esc(nm)+'<small>'+esc(parc)+'</small></b><button class="cob-x" id="cob-x">✕</button>';
@@ -14542,11 +14819,12 @@ function redesenhar(){
     '<br>Mexa na razão até a máscara cobrir só as plantas (sem palha, solo ou sombra). Mais rigoroso = só o verde bem verde.';
   $('cob-usar').textContent='✓ Usar '+vir(r.pct,1)+' %';
 }
+function lst(v){ return Array.isArray(v)?v.slice():(v!=null&&v!==''?[v]:[]); }
 function valorNaColeta(o, vr, s, txt){
   var ns=nSub(vr);
-  if(ns>1){
-    var arr=Array.isArray(o[vr.id])?o[vr.id].slice():[];
-    while(arr.length<ns) arr.push('');
+  if(ns>1 || s>0 || Array.isArray(o[vr.id])){
+    var arr=lst(o[vr.id]);
+    while(arr.length<Math.max(ns,s)) arr.push('');
     arr[s]=txt; o[vr.id]=arr;
   } else o[vr.id]=txt;
 }
@@ -14583,10 +14861,12 @@ function usar(){
       try{ autoSaveProject(); }catch(e){}
       try{ renderVars(); }catch(e){}
     }
+    var jaTem=lst(coletaGet(ctx.expId, ctx.b, ctx.t)[vr.id]); if(S.mais) s=Math.max(nSub(vr), jaTem.length);
+    var troca=S.mais ? null : (jaTem[s]||'');
     var info={v:vr.id, s:s, pct:pct, rg:p.rg, bg:p.bg, eg:p.eg, ruido:p.ruido, alt:p.alt||'', incl:S.incl, fonte:S.fonte, metodo:'Patrignani & Ochsner (2015)', proprio:alc==='so'};
-    var leg=vr.name+(nSub(vr)>1?' foto '+(s+1):'')+(alc==='so'?' ajuste proprio razao '+vir(p.rg,2):'');
+    var leg=vr.name+(nSub(vr)>1||s>0?' foto '+(s+1):'')+(alc==='so'?' ajuste proprio razao '+vir(p.rg,2):'');
     var E=window._eq;
-    var gravarFoto=(E&&E.salvarFotoCob)?E.salvarFotoCob(S.foto.canvas, S.foto.data, ctx, info, leg):Promise.resolve(null);
+    var gravarFoto=(E&&E.salvarFotoCob)?E.salvarFotoCob(S.foto.canvas, S.foto.data, ctx, info, leg, troca):Promise.resolve(null);
     gravarFoto.catch(function(e){ avisar('A foto não foi guardada ('+e.message+'), mas o valor foi salvo','ty',6000); })
     .then(function(){
       var d=coletaGet(ctx.expId, ctx.b, ctx.t), o={};
@@ -14606,13 +14886,14 @@ function usar(){
   });
 }
 /* chamado pelo botão 📷 da coleta */
-function cobFotografar(varId, sub){
+function cobFotografar(varId, sub, mais){   // (v72) mais: foto somada às que já existem, de qualquer pessoa
   var C=window._coletaAtual; if(!C){ return; }
   var vr=varDe(varId); if(!vr) return;
-  if(window.rzPedir && !window.rzPedir(varId)) return;   // (v67) foto refeita segue a mesma regra
+  if(mais && window.rzMesmoDia && !window.rzMesmoDia(varId, 'Uma foto')) return;
+  if(!mais && window.rzPedirFoto && !window.rzPedirFoto(varId, sub||0)) return;   // (v67) foto refeita segue a mesma regra
   try{ coletaSalvar(true); }catch(e){}   // guarda o que já foi digitado na parcela
   css(); fecharTudo();
-  S={vr:vr, s:sub||0, ctx:{expId:C.expId, b:C.bloco, t:C.trat}, exp:getExp(C.expId), stream:null, timer:null};
+  S={vr:vr, s:sub||0, mais:!!mais, ctx:{expId:C.expId, b:C.bloco, t:C.trat}, exp:getExp(C.expId), stream:null, timer:null};
   var o=document.createElement('div'); o.className='cob-ov'; o.id='cob-ov'; document.body.appendChild(o);
   try{ if(typeof pedirPos==='function') pedirPos(); }catch(e){}
   ligarNivel().then(function(){ if(S) telaCamera(); });
@@ -14702,9 +14983,9 @@ function recalcular(vr, progresso){
       return pr.then(function(){
         return E.fotos.img(m.id).then(carregarImg).then(function(im){
           var r=calcular(im, p, false), pct=Math.round(r.pct*10)/10;
-          m.cob.pct=pct; m.cob.rg=p.rg; m.cob.bg=p.bg; m.cob.eg=p.eg; m.cob.ruido=p.ruido; m.cob.alt=p.alt||''; m.cob.recalc=new Date().toISOString();
+          var vel=vir(m.cob.pct,1); m.cob.pct=pct; m.cob.rg=p.rg; m.cob.bg=p.bg; m.cob.eg=p.eg; m.cob.ruido=p.ruido; m.cob.alt=p.alt||''; m.cob.recalc=new Date().toISOString();
           var k=m.expId+'|'+m.b+'|'+m.t;
-          (porParc[k]=porParc[k]||{e:m.expId, b:m.b, t:m.t, v:[]}).v.push({s:m.cob.s||0, pct:pct});
+          (porParc[k]=porParc[k]||{e:m.expId, b:m.b, t:m.t, v:[]}).v.push({s:m.cob.s||0, pct:pct, vel:vel});
           feitos++; if(progresso) progresso(feitos, L.length);
           return E.metaPut?E.metaPut(m):null;
         }).catch(function(e){ console.warn('recalc', e); });
@@ -14714,7 +14995,11 @@ function recalcular(vr, progresso){
       Object.keys(porParc).forEach(function(k){
         var P=porParc[k], d=coletaGet(P.e,P.b,P.t), o={};
         Object.keys(d).forEach(function(kk){ if(kk!=='_meta') o[kk]=d[kk]; });
-        P.v.forEach(function(x){ valorNaColeta(o, vr, x.s, vir(x.pct,1)); });
+        var at=lst(o[vr.id]), us={};
+        P.v.forEach(function(x){
+          var i=x.s; if(at.length>nSub(vr) && at[i]!==x.vel){ i=-1; at.forEach(function(y, j){ if(i<0 && y===x.vel && !us[j]) i=j; }); if(i<0) return; }   // com fotos de várias pessoas, acha a posição pelo valor
+          us[i]=1; valorNaColeta(o, vr, i, vir(x.pct,1));
+        });
         coletaSet(P.e,P.b,P.t,o); mex[P.e]=1;
       });
       Object.keys(mex).forEach(function(id){ try{ var e=(window.exps||[]).find(function(x){ return String(x.id)===id; }); if(e) drawExp(e); }catch(er){} });
@@ -14724,19 +15009,21 @@ function recalcular(vr, progresso){
 }
 
 /* ── campo da coleta ───────────────────────────────────────────────── */
+var MAX_FOTOS=12;
 function cobCampoHTML(vr, val){
-  var ns=nSub(vr), p=par(vr), h='';
+  var p=par(vr), h='', V=lst(val), ns=Math.max(nSub(vr), V.length), cheio=true;
   h+='<a href="#" onclick="cobAjustes(\''+vr.id+'\');return false" style="display:block;font-size:10px;color:var(--mut);margin:-2px 0 6px;text-decoration:none">⚙ '+parTxt(p)+'</a>';
   h+='<div style="display:grid;grid-template-columns:repeat('+Math.min(ns,3)+',1fr);gap:6px">';
   for(var s=0;s<ns;s++){
-    var v=ns>1?(Array.isArray(val)?(val[s]||''):''):(Array.isArray(val)?(val[0]||''):(val||''));
+    var v=V[s]||''; if(!v) cheio=false;
     h+='<div class="cob-tile">'+(ns>1?'<div style="font-size:9px;color:var(--mut)">Foto '+(s+1)+'</div>':'')+
       '<div class="v'+(v?'':' vz')+'">'+(v?esc(v)+' %':'—')+'</div>'+
       '<input type="hidden" data-var="'+vr.id+'"'+(ns>1?' data-sub="'+s+'"':'')+' value="'+esc(v)+'">'+
       '<button type="button" onclick="cobFotografar(\''+vr.id+'\','+s+')">📷 '+(v?'Refazer':'Fotografar')+'</button></div>';
   }
   h+='</div>';
-  if(ns>1) h+='<div id="media-'+vr.id+'" style="font-size:10px;color:var(--mut);margin-top:4px;text-align:right"></div>';
+  if(cheio && ns<MAX_FOTOS) h+='<button type="button" class="cv-nova" style="width:100%" onclick="cobFotografar(\''+vr.id+'\','+ns+',true)">📷 ＋ Outra foto (entra na média)</button>';
+  if(ns>1) h+='<div id="media-'+vr.id+'" style="font-size:12px;color:var(--mut);margin-top:4px;text-align:right"></div>';
   return h;
 }
 
