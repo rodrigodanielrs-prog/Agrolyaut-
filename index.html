@@ -1181,7 +1181,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo" title="Versão 75">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v75</small></div>
+    <div class="logo" title="Versão 79">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v79</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -4302,7 +4302,7 @@ function varsDoExp(exp, chaves){
   var out=[];
   varsBase(exp).forEach(function(v){
     if(v.guia && v.tipo==='uni' && /^data (de|da|do)\b/i.test(v.name||'')) v.tipo='data';   // data importada que ficou como "Único"
-    out.push(v);
+    if(!(v.calc && exp && leiturasDe(exp.id, v.id, chaves).length)) out.push(v);   // (v77) calculada: só existe por data de voo
     if(exp && varRepete(v)) leiturasDe(exp.id, v.id, chaves).forEach(function(d){ out.push(varLeitura(v, d)); });
   });
   return out;
@@ -5205,7 +5205,7 @@ function addMarker(exp) {
   exp.marker = L.marker([exp.lat,exp.lng],{
     draggable:true, zIndexOffset:1000,
     icon:L.divIcon({
-      html:'<div style="width:24px;height:24px;background:'+exp.color+';border:2px solid #fff;border-radius:50%;box-shadow:0 0 8px '+exp.color+'99;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;cursor:move">'+exp.id+'</div>',
+      html:'<div style="width:24px;height:24px;background:'+exp.color+';border:2px solid #fff;border-radius:50%;box-shadow:0 0 8px '+exp.color+'99;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;cursor:move"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg></div>',
       iconSize:[24,24],iconAnchor:[12,12],className:''
     })
   }).addTo(MAP);
@@ -5256,7 +5256,7 @@ function drawExp(exp) {
     if(!_tr && exp.delin!=='NONE'){
       var bctr=offsetM(lat,lng,bW/2,y0+ph/2,deg);
       exp.layers.push(L.marker(bctr,{icon:L.divIcon({
-        html:'<div style="background:rgba(0,0,0,.75);color:'+exp.color+';font-family:monospace;font-size:9px;padding:1px 5px;border-radius:3px;white-space:nowrap">B'+(b+1)+'</div>',
+        html:'<div style="width:max-content;background:rgba(0,0,0,.85);color:#fff;border:1.5px solid '+exp.color+';font-family:sans-serif;font-size:13px;font-weight:700;padding:1px 7px;border-radius:4px;white-space:nowrap">Bloco '+(b+1)+'</div>',
         iconSize:[0,0],iconAnchor:[-2,8],className:''
       })}).addTo(MAP));
     }
@@ -5264,7 +5264,7 @@ function drawExp(exp) {
     if(b===0 && !_tr){
       var ntctr=offsetM(lat,lng,bW/2,-6,deg);
       exp.layers.push(L.marker(ntctr,{icon:L.divIcon({
-        html:'<div style="background:rgba(0,0,0,.88);color:'+exp.color+';font-family:monospace;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid '+exp.color+';white-space:nowrap">'+xe(exp.name)+'</div>',
+        html:'<div style="width:max-content;background:rgba(0,0,0,.88);color:'+exp.color+';font-family:monospace;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid '+exp.color+';white-space:nowrap">'+xe(exp.name)+'</div>',
         iconSize:[0,0],iconAnchor:[0,0],className:''
       })}).addTo(MAP));
     }
@@ -5422,7 +5422,7 @@ function drawExp(exp) {
     for(var bq=0;bq<nUnid(exp);bq++){
       var cB=_blCentro(exp,bq), llB=expLL(exp,cB[0],cB[1]);
       exp.layers.push(L.marker(llB,{interactive:false,icon:L.divIcon({
-        html:'<div style="background:rgba(0,0,0,.8);color:'+exp.color+';font-family:monospace;font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;white-space:nowrap">'+unidRot(exp,bq,true)+'</div>',
+        html:'<div style="width:max-content;background:rgba(0,0,0,.85);color:#fff;border:1.5px solid '+exp.color+';font-family:sans-serif;font-size:13px;font-weight:700;padding:1px 7px;border-radius:4px;white-space:nowrap">'+unidRot(exp,bq,nPartes(exp)>1)+'</div>',
         iconSize:[0,0],iconAnchor:[-14,9],className:''})}).addTo(MAP)); exp.layers[exp.layers.length-1]._blk=bq;
       if(exp.id===activeExp){
         var hm=L.marker(llB,{draggable:true,zIndexOffset:1100,icon:L.divIcon({
@@ -5443,7 +5443,7 @@ function drawExp(exp) {
       }
     }
     exp.layers.push(L.marker(G_.contornos[0].topo,{icon:L.divIcon({
-      html:'<div style="background:rgba(0,0,0,.88);color:'+exp.color+';font-family:monospace;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid '+exp.color+';white-space:nowrap">'+xe(exp.name)+'</div>',
+      html:'<div style="width:max-content;background:rgba(0,0,0,.88);color:'+exp.color+';font-family:monospace;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid '+exp.color+';white-space:nowrap">'+xe(exp.name)+'</div>',
       iconSize:[0,0],iconAnchor:[0,0],className:''})}).addTo(MAP));
   }
   exp._gj = gj;
@@ -8324,7 +8324,7 @@ function _coletaGrupos(exp, lista){
 /* (v66) ficha de campo: todas as variáveis à vista; abre na que é para fazer */
 var _coletaFoco={}, _leitAtiva={}, _coletaUlt='', _digitou=false;
 function _coletaListaVisivel(exp){   // de cada variável, a leitura ativa (a mais nova, ou a escolhida)
-  return varsBase(exp).map(function(v){
+  return varsBase(exp).filter(function(v){ return !v.calc; }).map(function(v){
     if(!varRepete(v)) return v;
     var L=leiturasDe(exp.id, v.id), at=_leitAtiva[exp.id+'|'+v.id];
     if(at==='1' || !L.length) return v;
@@ -8471,7 +8471,7 @@ try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persis
 
 function coletaProgresso(exp){   // (v66) por avaliação: parcela com um dado qualquer não conta como pronta
   if(!exp) return '0/0';
-  var L=varsDoExp(exp), tot=_coletaTotal(exp); if(!L.length) return 'sem variáveis';
+  var L=varsDoExp(exp).filter(function(v){ return !v.calc; }), tot=_coletaTotal(exp); if(!L.length) return 'sem variáveis';
   var n=coletaFeitas(exp, L), ok=L.filter(function(v){ return n[v.id]>=tot; }).length, and=L.filter(function(v){ return n[v.id]>0 && n[v.id]<tot; });
   return ok+' de '+L.length+' avaliações completas'+(and.length?'<br>'+and.map(function(v){ return xe(v.name)+': '+n[v.id]+'/'+tot; }).join('<br>'):'');
 }
@@ -10632,17 +10632,40 @@ function ndviPorParcela(file, exp, op, ui){
   }).catch(function(e){ console.error(e); ui.status('Erro: '+(e.message||e), 1); });
 }
 
-function desenharParcelas(res, exp){
-  var lg=L.layerGroup();
+function desenharParcelas(res, exp, k){
+  var T=fdTem(res); k=k&&T.indexOf(k)>=0?k:(T[0]||'ndvi');
+  var f=fdFaixa(res,k), lg=L.layerGroup(), perto=MAP.getZoom()>=19;
   res.plots.forEach(function(p){
-    L.polygon(p.ll,{color:'#000',weight:.6,fillColor:ndviCor(p.ndvi),fillOpacity:p.ndvi==null?.1:.85})
-      .bindTooltip('<b>'+esc(p.trat_nome)+'</b> · B'+p.bloco+'<br>NDVI '+f3(p.ndvi)+(p.dp!=null?' ± '+p.dp.toFixed(3):'')+'<br>'+p.n+' pixel(s)',{sticky:true})
-      .addTo(lg);
+    var x=fdVal(p,k); if(x==null && res.foto) return;
+    L.polygon(p.ll,{color:'#000',weight:.6,fillColor:fdCor(k,x,f),fillOpacity:x==null?.1:.85})
+      .bindTooltip('<b>'+esc(p.trat_nome)+'</b> · B'+p.bloco+' · parcela '+esc(coletaNumero(exp,p.bloco,p.trat_idx))+'<br>'+T.map(function(q){ return FDX[q].n+' '+fdTxt(q,fdVal(p,q)); }).join('<br>'),{sticky:true}).addTo(lg);
+    if(perto) L.marker([(p.ll[0][0]+p.ll[2][0])/2,(p.ll[0][1]+p.ll[2][1])/2],{interactive:false,zIndexOffset:900,icon:L.divIcon({html:'<div style="width:60px;text-align:center;font:700 10px sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000">'+fdTxt(k,x)+'</div>',iconSize:[60,12],iconAnchor:[30,6],className:''})}).addTo(lg);
   });
-  setNdviLayer('tif', lg, 'NDVI por parcela · '+brData(res.data)+' · '+exp.name);
+  var velha=$('fd-barra'); if(velha) velha.remove();
+  setNdviLayer('tif', lg, FDX[k].n+' por parcela · '+brData(res.data)+' · '+exp.name);
+  var d=document.createElement('div'); d.id='fd-barra'; d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:3000;background:rgba(7,9,10,.92);border:1px solid #30363d;border-radius:8px;padding:7px 10px;color:#e6edf3;font-size:12px;text-align:center;max-width:94vw';
+  d.innerHTML='<div class="agx-row" style="justify-content:center;margin:0 0 4px">'+T.map(function(q){ return '<button class="agx-btn'+(q===k?' pri':'')+'" data-q="'+q+'">'+FDX[q].n+'</button>'; }).join('')+'</div>'+fdLegenda(k,f)+' · '+brData(res.data);
+  document.body.appendChild(d);
+  d.querySelectorAll('[data-q]').forEach(function(b){ b.onclick=function(){ desenharParcelas(res, exp, b.dataset.q); }; });
+  function zm(){ if($('fd-barra')===d && (MAP.getZoom()>=19)!==perto) desenharParcelas(res, exp, k); }
+  MAP.on('zoomend', zm); lg.on('remove', function(){ MAP.off('zoomend', zm); d.remove(); });
 }
 
 function lancarNoCaderno(res, exp){
+  if(res.foto){   // (v77) uma variável por índice, uma leitura por data de voo
+    var T=fdTem(res), dia=res.data.replace(/-/g,''), V={}, q=0; try{ snapshotState(); }catch(e){}
+    T.forEach(function(k){
+      var v=(window.vars||[]).find(function(x){ return x.calc===k && x.soExps && x.soExps.indexOf(exp.id)>=0; });
+      if(!v){ v={id:window.nextVarId++, name:FDX[k].v, unit:FDX[k].u||'', sub:1, tipo:'uni', soExps:[exp.id], calc:k}; window.vars.push(v); }
+      V[k]=v.id;
+    });
+    var ja=res.plots.filter(function(p){ return p.ndvi!=null && coletaGet(exp.id,p.bloco,p.trat_idx)[V.ndvi+'#'+dia]; }).length;
+    if(ja && !confirm('Já existe leitura do drone de '+brData(res.data)+' em '+ja+' parcela(s). Substituir pelos valores novos?')) return;
+    res.plots.forEach(function(p){ if(p.ndvi==null) return; var d=coletaGet(exp.id,p.bloco,p.trat_idx)||{}, o={}; Object.keys(d).forEach(function(x){ if(x!=='_meta') o[x]=d[x]; });
+      T.forEach(function(k){ var x=fdVal(p,k); if(x!=null) o[V[k]+'#'+dia]=x.toFixed(k==='falha'?1:3); }); coletaSet(exp.id,p.bloco,p.trat_idx,o); q++; });
+    try{ renderVars(); autoSaveProject(); drawExp(exp); }catch(e){}
+    msg('✓ '+T.map(function(k){ return FDX[k].n; }).join(', ')+' de '+brData(res.data)+' lançados em '+q+' parcelas',null,6000); return;
+  }
   var nome='NDVI '+brData(res.data);
   var v=(window.vars||[]).find(function(x){ return x.name===nome && !x.guia && x.soExps && x.soExps.indexOf(exp.id)>=0; })
        ||(window.vars||[]).find(function(x){ return x.name===nome && !x.guia && !(x.soExps&&x.soExps.length); });
@@ -10662,6 +10685,9 @@ function lancarNoCaderno(res, exp){
 }
 
 function csvTif(res, exp){
+  if(res.foto){ var T=fdTem(res), z=[['experimento','parcela','bloco','tratamento'].concat(T.map(function(k){ return k==='falha'?'falha_pct':k; }),['n_pixels','data','fonte']).join(';')];
+    res.plots.forEach(function(p){ if(p.ndvi==null) return; z.push([exp.name,coletaNumero(exp,p.bloco,p.trat_idx),p.bloco,p.trat_nome].concat(T.map(function(k){ var x=fdVal(p,k); return x==null?'':x.toFixed(k==='falha'?1:4).replace('.',','); }),[p.n,brData(res.data),res.fonte]).join(';')); });
+    dl('drone_parcelas_'+slug(exp.name)+'_'+res.data+'.csv','\ufeff'+z.join('\n'),'text/csv'); return; }
   var l=['experimento;bloco;tratamento;ndvi_medio;desvio_padrao;n_pixels;data;fonte'];
   res.plots.forEach(function(p){
     l.push([exp.name,p.bloco,p.trat_nome,p.ndvi==null?'':p.ndvi.toFixed(4).replace('.',','),p.dp==null?'':p.dp.toFixed(4).replace('.',','),p.n,brData(res.data),res.fonte].join(';'));
@@ -10678,11 +10704,321 @@ function csvS2(cache, exp){
   dl('ndvi_sentinel2_'+slug(exp.name)+'.csv', '﻿'+l.join('\n'), 'text/csv');
 }
 
-function resumoTrat(res){
-  var g={};
-  res.plots.forEach(function(p){ if(p.ndvi==null) return; (g[p.trat_nome]=g[p.trat_nome]||[]).push(p.ndvi); });
+/* (v77) camadas de um voo: cada índice é uma variável própria, com a data do voo */
+var FDX={ndvi:{n:'NDVI',c:3,v:'NDVI (drone)'}, ndre:{n:'NDRE',c:3,v:'NDRE (drone)'}, gndvi:{n:'GNDVI',c:3,v:'GNDVI (drone)'}, falha:{n:'Falha na linha',c:0,u:'%',v:'Falha na linha (drone)'}};
+function fdVal(p,k){ return p.v ? p.v[k] : (k==='ndvi'?p.ndvi:null); }
+function fdTem(res){ return Object.keys(FDX).filter(function(k){ return res.plots.some(function(p){ return fdVal(p,k)!=null; }); }); }
+function fdTxt(k,v){ return v==null?'–':v.toFixed(FDX[k].c).replace('.',',')+(FDX[k].u||''); }
+function fdFaixa(res,k){ var a=res.plots.map(function(p){ return fdVal(p,k); }).filter(function(v){ return v!=null; }).sort(function(x,y){ return x-y; }); return [a[Math.floor((a.length-1)*.05)],a[Math.ceil((a.length-1)*.95)]]; }
+function fdCor(k,v,f){
+  if(v==null) return '#555'; if(k==='falha') return v<10?'#4caf50':v<20?'#fac83c':'#e63c3c';
+  var t=Math.max(0,Math.min(1,(v-f[0])/((f[1]-f[0])||1))), A=[[215,48,39],[253,174,97],[255,255,191],[166,217,106],[26,152,80]], i=Math.min(3,Math.floor(t*4)), q=t*4-i;
+  return 'rgb('+[0,1,2].map(function(c){ return Math.round(A[i][c]+(A[i+1][c]-A[i][c])*q); }).join(',')+')';
+}
+function fdLegenda(k,f){ return k==='falha' ? '<span style="color:#4caf50">■</span> menos de 10% <span style="color:#fac83c">■</span> 10 a 20% <span style="color:#e63c3c">■</span> 20% ou mais' : '<span style="color:rgb(215,48,39)">■</span> '+fdTxt(k,f[0])+' <span style="color:rgb(253,174,97)">■</span><span style="color:rgb(255,255,191)">■</span><span style="color:rgb(166,217,106)">■</span> '+fdTxt(k,f[1])+' <span style="color:rgb(26,152,80)">■</span>'; }
+function resumoTrat(res, k){
+  var g={}; k=k||'ndvi';
+  res.plots.forEach(function(p){ var x=fdVal(p,k); if(x==null) return; (g[p.trat_nome]=g[p.trat_nome]||[]).push(x); });
   return Object.keys(g).map(function(k){ var a=g[k], m=a.reduce(function(s,v){return s+v;},0)/a.length; return {trat:k, m:m, n:a.length}; })
     .sort(function(a,b){ return b.m-a.m; });
+}
+
+/* ───────────── (v76) foto avulsa de drone multiespectral ─────────────
+   Lê as bandas R e NIR de uma foto DJI (Mavic 3M), calibra, calcula o NDVI e encaixa o croqui na foto pelos 4 cantos.
+   Calibração (guia de processamento DJI M3M): (DN - preto) x vinheta / (ganho x exposição) x ajuste do sensor / irradiância;
+   depois tira a distorção da lente e põe a banda na posição da NIR com a matriz gravada na própria foto. */
+function fdLer(file){
+  return file.arrayBuffer().then(function(buf){
+    var u=new Uint8Array(buf), td=new TextDecoder('latin1'), t='', m=null;
+    for(var i=0;i<u.length && !m;i+=1<<20){ t=td.decode(u.subarray(i, Math.min(u.length, i+(1<<20)+65536))); var a=t.indexOf('<x:xmpmeta'); if(a>=0){ var z=t.indexOf('</x:xmpmeta>',a); if(z>=0) m=t.slice(a,z); } }
+    var g=function(n){ var r=m&&m.match(new RegExp('drone-dji:'+n+'="([^"]*)"')); return r?r[1]:null; };
+    if(!m || !g('BandName') || !g('DewarpData')) return {file:file, erro:1};
+    var vc=m.match(/VignettingCenter>\s*<rdf:Seq>\s*<rdf:li>([^<]*)<\/rdf:li>\s*<rdf:li>([^<]*)/)||[0,g('CalibratedOpticalCenterX'),g('CalibratedOpticalCenterY')];
+    var nums=function(x){ return String(x).split(',').map(Number); };
+    return {file:file, buf:buf, banda:g('BandName'), uuid:g('CaptureUUID'), data:(m.match(/xmp:CreateDate="(\d{4}-\d\d-\d\d)/)||[])[1],
+      preto:+g('BlackLevel'), ganho:+g('SensorGain'), exp:+g('ExposureTime'), adj:+(g('SensorGainAdjustment')||1), irr:+g('Irradiance'),
+      vk:nums(g('VignettingData')), vc:[+vc[1],+vc[2]], d:nums(g('DewarpData').split(';')[1]), cx:+g('CalibratedOpticalCenterX'), cy:+g('CalibratedOpticalCenterY'),
+      H:nums(g('CalibratedHMatrix')), lat:+g('GpsLatitude'), lng:+g('GpsLongitude'), alt:+g('RelativeAltitude'), yaw:+g('GimbalYawDegree'), pitch:+g('GimbalPitchDegree')};
+  });
+}
+function m3inv(m){ var a=m[0],b=m[1],c=m[2],d=m[3],e=m[4],f=m[5],g=m[6],h=m[7],i=m[8],D=a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g); return [(e*i-f*h)/D,(c*h-b*i)/D,(b*f-c*e)/D,(f*g-d*i)/D,(a*i-c*g)/D,(c*d-a*f)/D,(d*h-e*g)/D,(b*g-a*h)/D,(a*e-b*d)/D]; }
+function m3p(m,x,y){ var w=m[6]*x+m[7]*y+m[8]; return [(m[0]*x+m[1]*y+m[2])/w,(m[3]*x+m[4]*y+m[5])/w]; }
+function m3quad(A,B){   // homografia que leva os 4 pontos A nos 4 pontos B
+  var M=[]; for(var i=0;i<4;i++){ var x=A[i][0],y=A[i][1],u=B[i][0],v=B[i][1]; M.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v]); }
+  for(var c=0;c<8;c++){ var p=c; for(var r=c+1;r<8;r++) if(Math.abs(M[r][c])>Math.abs(M[p][c])) p=r; var t=M[c]; M[c]=M[p]; M[p]=t; if(Math.abs(M[c][c])<1e-12) return null;
+    for(r=0;r<8;r++) if(r!==c){ var f=M[r][c]/M[c][c]; for(var k=c;k<9;k++) M[r][k]-=f*M[c][k]; } }
+  return M.map(function(l,i){ return l[8]/l[i]; }).concat([1]);
+}
+function fdBanda(b, prog){   // reflectância relativa já na posição da NIR
+  return GeoTIFF.fromArrayBuffer(b.buf).then(function(t){ return t.getImage(0); }).then(function(img){ return img.readRasters({samples:[0]}).then(function(r){ return {a:r[0], w:img.getWidth(), h:img.getHeight()}; }); }).then(function(I){
+    b.buf=null; var w=I.w, h=I.h, a=I.a, o=new Float32Array(w*h), Hi=m3inv(b.H), d=b.d, fx=d[0], fy=d[1], cx=b.cx+d[2], cy=b.cy+d[3], k1=d[4], k2=d[5], p1=d[6], p2=d[7], k3=d[8]||0, vk=b.vk, vx=b.vc[0], vy=b.vc[1];
+    var esc=b.adj/(65535*b.ganho*b.exp/1e6*b.irr), pr=b.preto, y=0;
+    return new Promise(function(fim){ (function parte(){
+      for(var y1=Math.min(h,y+160);y<y1;y++) for(var x=0;x<w;x++){
+        var W=Hi[6]*x+Hi[7]*y+Hi[8], X=((Hi[0]*x+Hi[1]*y+Hi[2])/W-cx)/fx, Y=((Hi[3]*x+Hi[4]*y+Hi[5])/W-cy)/fy, q=X*X+Y*Y, L=1+q*(k1+q*(k2+q*k3));
+        var u=(X*L+2*p1*X*Y+p2*(q+2*X*X))*fx+cx, v=(Y*L+p1*(q+2*Y*Y)+2*p2*X*Y)*fy+cy, i=Math.floor(u), j=Math.floor(v);
+        if(i<0||j<0||i>=w-1||j>=h-1){ o[y*w+x]=NaN; continue; }
+        var s=u-i, t=v-j, n=j*w+i, z=(a[n]*(1-s)+a[n+1]*s)*(1-t)+(a[n+w]*(1-s)+a[n+w+1]*s)*t, r=Math.hypot(u-vx,v-vy), V=0;
+        for(var c=vk.length-1;c>=0;c--) V=(V+vk[c])*r;
+        o[y*w+x]=(z-pr)*(1+V)*esc;
+      }
+      prog(y/h); if(y<h) setTimeout(parte,0); else fim({a:o,w:w,h:h});
+    })(); });
+  });
+}
+function fdAbrir(files, exp, ui){
+  if(!libOk()) return; ui.status('Lendo as fotos…',.02);
+  Promise.all([].map.call(files, fdLer)).then(function(L){
+    var r=L.filter(function(b){ return b.banda==='Red'; })[0], n=L.filter(function(b){ return b.banda==='NIR'; })[0];
+    if(!r||!n) throw new Error(L.every(function(b){ return b.erro; }) ? 'Não achei os dados do drone nesses arquivos. Use as fotos originais, sem passar por WhatsApp ou editor.' : 'Falta a foto '+(r?'NIR':n?'R (vermelho)':'R e a NIR')+'. Escolha os dois arquivos do mesmo disparo: final _MS_R.TIF e _MS_NIR.TIF.');
+    if(r.uuid&&n.uuid&&r.uuid!==n.uuid) throw new Error('A R e a NIR são de disparos diferentes. Escolha as duas com o mesmo número.');
+    var fila=[['ndvi',r,'o vermelho']], F={ix:{},m:n,nome:n.file.name.replace(/_MS_NIR/i,'')};
+    [['ndre','RedEdge','a borda do vermelho'],['gndvi','Green','o verde']].forEach(function(q){ var b=L.filter(function(x){ return x.banda===q[1] && (!x.uuid||!n.uuid||x.uuid===n.uuid); })[0]; if(b) fila.push([q[0],b,q[2]]); });
+    L.forEach(function(x){ if(x!==n && !fila.some(function(q){ return q[1]===x; })) x.buf=null; });
+    var tot=fila.length+1, passo=0, prog=function(t){ return function(p){ ui.status('Calibrando '+t+'…',.05+.93*(passo+p)/tot); }; };
+    return fdBanda(n,prog('o infravermelho')).then(function(N){ passo=1; F.w=N.w; F.h=N.h;
+      return fila.reduce(function(ant,q){ return ant.then(function(){ return fdBanda(q[1],prog(q[2])); }).then(function(B){
+        var o=new Int16Array(N.a.length); for(var i=0;i<o.length;i++){ var x=N.a[i]+B.a[i]; o[i]=x>1e-6?Math.max(-1e4,Math.min(1e4,Math.round((N.a[i]-B.a[i])/x*1e4))):-32768; }   // índice x 10000; -32768 = sem dado
+        F.ix[q[0]]=o; passo++;
+      }); }, Promise.resolve());
+    }).then(function(){ ui.status('Encaixe o croqui na foto.',1); fdTela(F, exp, ui); });
+  }).catch(function(e){ console.error(e); ui.status('Erro: '+(e.message||e),1); });
+}
+/* croqui em metros a partir da câmera, girado para o lado das parcelas */
+function fdCroqui(exp, m, blocos){
+  var C=parseFloat(exp.pComp)||4, larg=(parseInt(exp.nLinhas,10)||4)*(parseFloat(exp.espLinhas)||.45);
+  var la=m.lat*D2R, MY=111132.954-559.822*Math.cos(2*la)+1.175*Math.cos(4*la), MX=111412.84*Math.cos(la)-93.5*Math.cos(3*la);
+  var T=plotsOf(exp).map(function(p){ var q=p.ll.map(function(c){ return [(c[1]-m.lng)*MX,(c[0]-m.lat)*MY]; }); return {p:p, q:q, c:[(q[0][0]+q[2][0])/2,(q[0][1]+q[2][1])/2]}; });
+  var S=T.filter(function(t){ return blocos.indexOf(t.p.bloco)>=0; }); if(!S.length) return null;
+  var a=Math.atan2(S[0].q[1][1]-S[0].q[0][1], S[0].q[1][0]-S[0].q[0][0]), co=Math.cos(a), se=Math.sin(a), f=function(p){ return [p[0]*co+p[1]*se,-p[0]*se+p[1]*co]; }, g=function(u,v){ return [u*co-v*se,u*se+v*co]; };
+  S.forEach(function(t){ t.uv=f(t.c); t.k=t.q.map(function(p){ var z=f(p); return [z[0]-t.uv[0],z[1]-t.uv[1]]; }); });
+  var reta=fdGrade(S, C, larg);
+  var U=S.map(function(t){ return t.uv[0]; }), V=S.map(function(t){ return t.uv[1]; }), u0=Math.min.apply(null,U), u1=Math.max.apply(null,U), v0=Math.min.apply(null,V), v1=Math.max.apply(null,V);
+  if(u1-u0<1){ u0-=1; u1+=1; } if(v1-v0<1){ v0-=1; v1+=1; }
+  var K=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
+  return {S:S, K:K, ang:a, reta:reta, EN:K.map(function(k){ return g(k[0],k[1]); })};
+}
+/* (v78) carreiras e colunas retas: a semeadora passa reto pelos blocos, então um bloco girado 1° no mapa não pode entortar a grade.
+   Só mexe quando toda carreira tem o mesmo número de parcelas; senão fica como está no croqui. */
+function fdGrade(S, C, larg){
+  var fl=[], visto={}, med=function(a){ return a.reduce(function(x,y){ return x+y; },0)/a.length; };
+  S.forEach(function(t,i){ if(visto[i]) return; var I=[i]; visto[i]=1; for(var q=0;q<I.length;q++) S.forEach(function(o,j){ if(!visto[j] && Math.abs(o.uv[1]-S[I[q]].uv[1])<C*.3 && Math.abs(o.uv[0]-S[I[q]].uv[0])<larg*2.6){ visto[j]=1; I.push(j); } }); fl.push(I.sort(function(a,b){ return S[a].uv[0]-S[b].uv[0]; })); });
+  var n=fl[0].length; if(n<2 || fl.some(function(I){ return I.length!==n; })) return false;
+  var U=[], V=fl.map(function(I){ return med(I.map(function(i){ return S[i].uv[1]; })); }), k, ok=true;
+  for(k=0;k<n;k++) U.push(med(fl.map(function(I){ return S[I[k]].uv[0]; })));
+  fl.forEach(function(I){ I.forEach(function(i,k){ if(Math.abs(S[i].uv[0]-U[k])>larg*.45) ok=false; }); }); if(!ok) return false;
+  fl.forEach(function(I,f){ I.forEach(function(i,k){ var t=S[i], a=Math.abs(t.k[1][0]-t.k[0][0])>.01?t.k:t.k, X=Math.max.apply(null,a.map(function(q){ return Math.abs(q[0]); })), Y=Math.max.apply(null,a.map(function(q){ return Math.abs(q[1]); }));
+    t.uv=[U[k],V[f]]; t.k=a.map(function(q){ return [q[0]<0?-X:X,q[1]<0?-Y:Y]; }); }); });
+  return true;
+}
+function fdSolo(m,w,h){   // (leste, norte) em metros -> pixel, pela posição e direção gravadas na foto
+  var y=m.yaw*D2R, p=m.pitch*D2R, fw=[Math.sin(y)*Math.cos(p),Math.cos(y)*Math.cos(p),Math.sin(p)], r=[Math.cos(y),-Math.sin(y),0], d=[fw[1]*r[2]-fw[2]*r[1],fw[2]*r[0]-fw[0]*r[2],fw[0]*r[1]-fw[1]*r[0]], f=m.d[0];
+  return function(e,n){ var z=-m.alt, a=r[0]*e+r[1]*n, b=d[0]*e+d[1]*n+d[2]*z, c=fw[0]*e+fw[1]*n+fw[2]*z; return [w/2+f*a/c, h/2+f*b/c]; };
+}
+/* (v77) encaixe nas linhas de semeadura. Parte dos quatro pontos já perto do lugar; procura a posição em que as linhas da
+   parcela caem no verde e o espaço entre parcelas e os corredores caem no solo. Depois acerta cada fileira no comprimento
+   e cada parcela de lado, porque no campo o espaçamento não é regular e o relevo deforma a foto. */
+function fdBox(a,w,h,r){   // média móvel (2r+1) nas duas direções
+  var t=new Float32Array(a.length), o=new Float32Array(a.length), n=2*r+1, x,y,q;
+  for(y=0;y<h;y++){ q=0; var k=y*w; for(x=-r;x<=r;x++) q+=a[k+Math.max(0,Math.min(w-1,x))]; for(x=0;x<w;x++){ t[k+x]=q/n; q+=a[k+Math.min(w-1,x+r+1)]-a[k+Math.max(0,x-r)]; } }
+  for(x=0;x<w;x++){ q=0; for(y=-r;y<=r;y++) q+=t[Math.max(0,Math.min(h-1,y))*w+x]; for(y=0;y<h;y++){ o[y*w+x]=q/n; q+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]; } }
+  return o;
+}
+function fdNM(f,x0,st,mx){   // Nelder-Mead
+  var n=x0.length, S=[x0.slice()]; for(var i=0;i<n;i++){ var q=x0.slice(); q[i]+=st[i]; S.push(q); } S=S.map(function(x){ return {x:x,f:f(x)}; });
+  for(var e=n+1;e<mx;){ S.sort(function(a,b){ return a.f-b.f; }); if(Math.abs(S[n].f-S[0].f)<1e-7) break;
+    var c=[],j; for(j=0;j<n;j++){ var m=0; for(i=0;i<n;i++) m+=S[i].x[j]; c.push(m/n); }
+    var pt=function(t){ var x=c.map(function(v,j){ return v+t*(S[n].x[j]-v); }); e++; return {x:x,f:f(x)}; }, r=pt(-1);
+    if(r.f<S[0].f){ var g=pt(-2); S[n]=g.f<r.f?g:r; } else if(r.f<S[n-1].f) S[n]=r; else { var k=pt(r.f<S[n].f?-.5:.5); if(k.f<Math.min(r.f,S[n].f)) S[n]=k; else for(i=1;i<=n;i++){ S[i].x=S[i].x.map(function(v,j){ return S[0].x[j]+.5*(v-S[0].x[j]); }); S[i].f=f(S[i].x); e++; } } }
+  S.sort(function(a,b){ return a.f-b.f; }); return S[0];
+}
+function fdPasso(T, e, folga){   // distância típica até a parcela seguinte na direção e (0: ao lado, 1: na frente)
+  var D=[]; T.forEach(function(t){ var m=1e9; T.forEach(function(o){ var d=o.uv[e]-t.uv[e]; if(d>.3 && d<m && Math.abs(o.uv[1-e]-t.uv[1-e])<folga) m=d; }); if(m<1e9) D.push(m); });
+  D.sort(function(a,b){ return a-b; }); return D.length?D[D.length>>1]:0;
+}
+function fdEixos(H,t){ var c=m3p(H,t.uv[0],t.uv[1]), a=m3p(H,t.uv[0]+.5,t.uv[1]), b=m3p(H,t.uv[0]-.5,t.uv[1]), d=m3p(H,t.uv[0],t.uv[1]+.5), e=m3p(H,t.uv[0],t.uv[1]-.5), x=[a[0]-b[0],a[1]-b[1]], y=[d[0]-e[0],d[1]-e[1]], X=Math.hypot(x[0],x[1]), Y=Math.hypot(y[0],y[1]); return {c:c, x:[x[0]/X,x[1]/X], y:[y[0]/Y,y[1]/Y], X:X, Y:Y}; }
+function fdHomog(A,B){   // homografia por mínimos quadrados (muitos pontos)
+  var cA=[0,0], cB=[0,0], N=A.length; A.forEach(function(p,i){ cA[0]+=p[0]/N; cA[1]+=p[1]/N; cB[0]+=B[i][0]/N; cB[1]+=B[i][1]/N; });
+  var sA=0, sB=0; A.forEach(function(p,i){ sA+=Math.hypot(p[0]-cA[0],p[1]-cA[1])/N; sB+=Math.hypot(B[i][0]-cB[0],B[i][1]-cB[1])/N; });
+  var G=[], i, j, k; for(i=0;i<8;i++) G.push([0,0,0,0,0,0,0,0,0]);
+  A.forEach(function(p,q){ var x=(p[0]-cA[0])/sA, y=(p[1]-cA[1])/sA, u=(B[q][0]-cB[0])/sB, v=(B[q][1]-cB[1])/sB; [[x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v]].forEach(function(l){ for(i=0;i<8;i++) for(j=0;j<9;j++) G[i][j]+=l[i]*l[j]; }); });
+  for(i=0;i<8;i++){ var m=i; for(j=i+1;j<8;j++) if(Math.abs(G[j][i])>Math.abs(G[m][i])) m=j; if(Math.abs(G[m][i])<1e-9) return null; var t=G[i]; G[i]=G[m]; G[m]=t; for(j=0;j<8;j++) if(j!==i){ var f=G[j][i]/G[i][i]; for(k=i;k<9;k++) G[j][k]-=f*G[i][k]; } }
+  var h=G.map(function(l,i){ return l[8]/l[i]; }).concat([1]), mul=function(a,b){ var o=[]; for(var i=0;i<3;i++) for(var j=0;j<3;j++) o.push(a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]); return o; };
+  return mul([sB,0,cB[0],0,sB,cB[1],0,0,1],mul(h,[1/sA,0,-cA[0]/sA,0,1/sA,-cA[1]/sA,0,0,1]));
+}
+function fdEixosT(H,T){   // eixos com a escala do lugar: a foto não tem a mesma escala em toda a área (relevo e câmera inclinada)
+  var E=T.map(function(t){ return fdEixos(H,t); }), mX=0, mY=0; E.forEach(function(e){ mX+=e.X/E.length; mY+=e.Y/E.length; });
+  E.forEach(function(e){ var a=e.X/mX, b=e.Y/mY; e.x=[e.x[0]*a,e.x[1]*a]; e.y=[e.y[0]*b,e.y[1]*b]; e.X=mX; e.Y=mY; }); return E;
+}
+function fdEncaixar(F, S, exp, prog){
+  var w=F.w, h=F.h, nd=F.ix.ndvi, n=parseInt(exp.nLinhas,10)||0, es=parseFloat(exp.espLinhas)||0, T=S.C.S, C=parseFloat(exp.pComp)||0;
+  if(n<2||!es||!C) return Promise.reject(new Error('O croqui não tem número de linhas, espaçamento e comprimento da parcela.'));
+  if(!F.hp){ var a=new Float32Array(nd.length); for(var i=0;i<a.length;i++) a[i]=nd[i]===-32768?0:nd[i]/1e4; var p=fdBox(fdBox(a,w,h,1),w,h,1), g=fdBox(fdBox(p,w,h,8),w,h,8); F.sm=p; F.hp=new Float32Array(a.length); for(i=0;i<a.length;i++) F.hp[i]=Math.max(-.05,Math.min(.12,p[i]-g[i])); }
+  var hp=F.hp, pu=fdPasso(T,0,C*.4), pv=fdPasso(T,1,n*es*.45);
+  var at=function(m,x,y){ x=Math.round(x); y=Math.round(y); return x<0||y<0||x>=w||y>=h?0:m[y*w+x]; };
+  var SS=[-.46,-.345,-.23,-.115,0,.115,.23,.345,.46];
+  function nota(v){ var H=m3quad(S.C.K,[[v[0],v[1]],[v[2],v[3]],[v[4],v[5]],[v[6],v[7]]]), rp=v[8], q=0; if(!H||rp<4) return 1; var EE=fdEixosT(H,T);
+    for(var i=0;i<T.length;i++){ var E=EE[i], L=rp/es*C;
+      for(var r=0;r<n;r++){ var d=(r-(n-1)/2)*rp; for(var k=0;k<9;k++) q+=at(hp,E.c[0]+E.x[0]*d+E.y[0]*SS[k]*L,E.c[1]+E.x[1]*d+E.y[1]*SS[k]*L); if(pv) q-=at(hp,E.c[0]+E.x[0]*d+E.y[0]*pv/2*E.Y,E.c[1]+E.x[1]*d+E.y[1]*pv/2*E.Y); }
+      if(pu) for(var z=-1;z<2;z+=2) for(k=0;k<9;k++) q-=1.5*n/4*at(hp,E.c[0]+z*E.x[0]*pu/2*E.X+E.y[0]*SS[k]*L,E.c[1]+z*E.x[1]*pu/2*E.X+E.y[1]*SS[k]*L); }
+    return -q/T.length/(n*9)*1000; }
+  var sem=7, rnd=function(){ sem=(sem*16807)%2147483647; return sem/2147483647*2-1; }, m=F.m.d[0]/F.m.alt, rp0=es*m, base=[].concat.apply([],S.P), best=null, N=36, k=0;
+  return new Promise(function(fim){ (function vai(){
+    var t0=Date.now(); while(k<N && Date.now()-t0<120){ var x=(best&&k%3===2?best.x.slice(0,8):base).map(function(v){ return k?v+rnd()*(k%3===2?.15:.45)*m:v; }).concat([(best&&k%3===2)?best.x[8]:rp0*[.92,.98,.87,1.02][k%4]]), r=fdNM(nota,x,[5,5,5,5,5,5,5,5,.8],420); if(!best||r.f<best.f) best=r; k++; }
+    prog(k/N); if(k<N) setTimeout(vai,0); else fim(best);
+  })(); }).then(function(b){
+    b=fdNM(nota,b.x,[1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,.3],900);
+    var P=[[b.x[0],b.x[1]],[b.x[2],b.x[3]],[b.x[4],b.x[5]],[b.x[6],b.x[7]]], H=m3quad(S.C.K,P), rp=b.x[8], M=rp/es, E, aj, FL;
+    function passada(){ E=fdEixosT(H,T); aj=T.map(function(){ return {l:0,c:0,g:0}; }); FL=[];
+    /* bloco a bloco: posição, giro e curvatura, porque a semeadura não segue o croqui à risca */
+    var BL={}; T.forEach(function(t,i){ (BL[t.p.bloco]=BL[t.p.bloco]||[]).push(i); });
+    Object.keys(BL).forEach(function(b){
+      var I=BL[b], mm=function(k){ var a=I.map(function(i){ return T[i].uv[k]; }); return [Math.min.apply(null,a),Math.max.apply(null,a)]; }, mu=mm(0), mv=mm(1);
+      var UV=I.map(function(i){ return [(T[i].uv[0]-mu[0])/((mu[1]-mu[0])||1)*2-1,(T[i].uv[1]-mv[0])/((mv[1]-mv[0])||1)*2-1]; });
+      var pos=function(p,U,V){ return [p[0]+p[1]*U+p[2]*V+p[3]*U*U+p[4]*V*V+p[5]*U*V, p[6]+p[7]*U+p[8]*V]; };
+      var f=function(p){ var q=0, pn=0; for(var z=0;z<9;z++) pn+=p[z]*p[z];
+        for(var k=0;k<I.length;k++){ var e=E[I[k]], o=pos(p,UV[k][0],UV[k][1]), X=o[0]*M, Y=o[1]*M, L=C*M;
+          for(var r=0;r<n;r++){ var d=(r-(n-1)/2)*rp+X; for(var j=0;j<9;j++) q+=at(hp,e.c[0]+e.x[0]*d+e.y[0]*(SS[j]*L+Y),e.c[1]+e.x[1]*d+e.y[1]*(SS[j]*L+Y)); if(pv) q-=.5*(at(hp,e.c[0]+e.x[0]*d+e.y[0]*(pv/2*e.Y+Y),e.c[1]+e.x[1]*d+e.y[1]*(pv/2*e.Y+Y))+at(hp,e.c[0]+e.x[0]*d+e.y[0]*(Y-pv/2*e.Y),e.c[1]+e.x[1]*d+e.y[1]*(Y-pv/2*e.Y))); }
+          if(pu) for(var w1=-1;w1<2;w1+=2){ d=w1*pu/2*e.X+X; for(j=0;j<9;j++) q-=1.5*n/4*at(hp,e.c[0]+e.x[0]*d+e.y[0]*(SS[j]*L+Y),e.c[1]+e.x[1]*d+e.y[1]*(SS[j]*L+Y)); } }
+        return -q/I.length/(n*9)*1000+pn*.6; };
+      var bs=null; for(var k=0;k<14;k++){ var x=[0,0,0,0,0,0,0,0,0].map(function(){ return k?rnd()*.22:0; }); if(bs&&k>9) x=bs.x.map(function(v){ return v+rnd()*.06; }); var r=fdNM(f,x,[.1,.1,.1,.1,.1,.1,.12,.12,.12],700); if(!bs||r.f<bs.f) bs=r; }
+      I.forEach(function(i,k){ var o=pos(bs.x,UV[k][0],UV[k][1]); aj[i].l0=o[0]; aj[i].c=o[1]; });
+    });
+    /* de lado, parcela por parcela: 4 linhas no verde e o vão dos dois lados no solo; e quem é vizinho anda junto,
+       para a caixa não pular uma linha inteira onde a emergência falhou */
+    var gd=pu?pu*E.reduce(function(a,e){ return a+e.X; },0)/E.length/M/2:0, viz=T.map(function(t){ var V=[]; T.forEach(function(o,j){ if(o===t) return; var u=Math.abs(o.uv[0]-t.uv[0]), v=Math.abs(o.uv[1]-t.uv[1]); if((u<pu*.4&&v<pv*1.4)||(v<pv*.4&&u<pu*1.4)) V.push(j); }); return V; });
+    function lado(faixa, peso){
+      var LS=[]; for(var l=-faixa;l<=faixa+.001;l+=.02) LS.push(l);
+      var TB=T.map(function(t,i){ var e=E[i], c=aj[i].c; return LS.map(function(dl){ var bs=null; for(var g=-.1;g<=.101;g+=.04){ var q=0, z=0, nq=0, nz=0; for(var s=-.46;s<=.461;s+=.046){ var y=(s*C+c)*M, X=aj[i].l0+dl+g*2*s; for(var r=0;r<n;r++){ var d=((r-(n-1)/2)*es+X)*M; q+=at(hp,e.c[0]+e.x[0]*d+e.y[0]*y,e.c[1]+e.x[1]*d+e.y[1]*y); nq++; } if(gd) for(var w1=-1;w1<2;w1+=2){ d=(w1*gd+X)*M; z+=at(hp,e.c[0]+e.x[0]*d+e.y[0]*y,e.c[1]+e.x[1]*d+e.y[1]*y); nz++; } } q=q/nq-(nz?.6*z/nz:0)-Math.abs(g)*.01; if(!bs||q>bs[0]) bs=[q,g]; } return bs; }); });
+      var cur=TB.map(function(tb){ var k=0; tb.forEach(function(x,j){ if(x[0]-Math.abs(LS[j])*.01>tb[k][0]-Math.abs(LS[k])*.01) k=j; }); return k; });
+      for(var it=0;it<12;it++) T.forEach(function(t,i){ var bk=0, bq=-1e9; TB[i].forEach(function(x,k){ var q=x[0]-Math.abs(LS[k])*.004; viz[i].forEach(function(j){ q-=peso*Math.min(.6,Math.abs(aj[i].l0+LS[k]-aj[j].l0-LS[cur[j]])); }); if(q>bq){ bq=q; bk=k; } }); cur[i]=bk; });
+      T.forEach(function(t,i){ aj[i].l=aj[i].l0+LS[cur[i]]; aj[i].g=TB[i][cur[i]][1]; });
+    }
+    lado(.6,.03);
+    var PG=2, fl=[], visto={};   // PG: corredor é reto, só inclina se a foto mostrar bem. fileiras: parcelas vizinhas de lado, em cadeia
+    T.forEach(function(t,i){ if(visto[i]) return; var I=[i]; visto[i]=1; for(var q=0;q<I.length;q++) T.forEach(function(o,j){ if(!visto[j] && o.p.bloco===t.p.bloco && Math.abs(o.uv[1]-T[I[q]].uv[1])<C*.3 && Math.abs(o.uv[0]-T[I[q]].uv[0])<pu*1.3){ visto[j]=1; I.push(j); } }); fl.push(I); });
+    /* comprimento: onde a fileira começa e termina. O corredor é reto, então as colunas em que ele já está aberto
+       servem de guia para as outras. O comprimento semeado é medido, porque nem sempre é o do croqui. */
+    fl.forEach(function(I){
+      var h2=.05, R=C*.7+1.2, o=Math.round(R/h2), f=Math.round(.4/h2), um=I.reduce(function(a,i){ return a+T[i].uv[0]; },0)/I.length, Lmx=Math.min(C*1.4,pv?pv*E[0].Y/M-.3:C*1.4), bs=null, L, d, g, k;
+      var AC=I.map(function(i){ var e=E[i], ac=[0]; for(var j=-o;j<=o;j++){ var y=j*h2, q=0; for(var r=0;r<n;r++){ var x=((r-(n-1)/2)*es+aj[i].l+aj[i].g*Math.max(-1,Math.min(1,y/(C/2))))*M; q+=at(F.sm,e.c[0]+e.x[0]*x+e.y[0]*y*M,e.c[1]+e.x[1]*x+e.y[1]*y*M); } ac.push(ac[ac.length-1]+q/n); } return ac; });
+      var ct=function(z,d,L){ var a0=o+Math.round((d-L/2)/h2), a1=o+Math.round((d+L/2)/h2); return a0-f<0||a1+f>=z.length?-1:[(z[a1]-z[a0])/(a1-a0),(z[a0]-z[a0-f])/f,(z[a1+f]-z[a1])/f]; };
+      var so=AC.map(function(z,k){ var m=-1; for(var L=C*.75;L<=Lmx;L+=.15) for(var d=-1.2;d<=1.2;d+=.1){ var q=ct(z,d,L); if(q!==-1) m=Math.max(m,q[0]-Math.max(q[1],q[2])); } return {k:k,m:m}; }).sort(function(a,b){ return b.m-a.m; });
+      var ab=so.filter(function(x,j){ return j<Math.max(2,Math.ceil(so.length*.5)) && x.m>so[0].m*.5; }).map(function(x){ return x.k; });
+      for(L=C*.75;L<=Lmx+.001;L+=.05) for(d=-1.2;d<=1.201;d+=.05) for(g=-.02;g<=.0201;g+=.005){ var q=0; for(k=0;k<ab.length;k++){ var v=ct(AC[ab[k]],d+g*(T[I[ab[k]]].uv[0]-um),L); q+=v===-1?-1:v[0]-(v[1]+v[2])/2; } q=q/ab.length-Math.abs(d)*.002-Math.abs(g)*2; if(!bs||q>bs[0]) bs=[q,d,g,L]; }
+      var bom=bs&&bs[0]>.05; FL.push({q:bs?bs[0]:0,L:bom?bs[3]:null,ab:ab.length});
+      I.forEach(function(i){ aj[i].c=bom?Math.max(-1.3,Math.min(1.3,bs[1]+bs[2]*(T[i].uv[0]-um))):0; aj[i].cor=bs?bs[0]:0; });
+    });
+    lado(.6,.03);
+    }
+    passada();
+    /* refaz a grade reta passando pelos centros achados e mede tudo outra vez */
+    if(S.C.reta && FL.length>1 && FL.every(function(x){ return x.L; })){
+      var X8=fdHomog(T.map(function(t){ return t.uv; }), T.map(function(t,i){ var e=E[i], l=aj[i].l*M, c=aj[i].c*M; return [e.c[0]+e.x[0]*l+e.y[0]*c, e.c[1]+e.x[1]*l+e.y[1]*c]; }));
+      if(X8){ H=X8; P=S.C.K.map(function(k){ return m3p(H,k[0],k[1]); }); passada(); }
+    }
+    var li=0, en=0, ni=0, ne=0, gp=[]; T.forEach(function(t,i){ var e=E[i]; for(var r=0;r<n;r++) for(var s=-.42;s<=.421;s+=.03){ var y=(s*C+aj[i].c)*M, d=((r-(n-1)/2)*es+aj[i].l+aj[i].g*2*s)*M; li+=at(F.sm,e.c[0]+e.x[0]*d+e.y[0]*y,e.c[1]+e.x[1]*d+e.y[1]*y); ni++; if(r<n-1){ d+=es/2*M; var q=at(F.sm,e.c[0]+e.x[0]*d+e.y[0]*y,e.c[1]+e.x[1]*d+e.y[1]*y); gp.push(q); en+=q; ne++; } } });
+    gp.sort(function(a,b){ return a-b; }); var med=function(k){ return E.reduce(function(a,e){ return a+e[k]; },0)/E.length; };
+    return {P:P, H:H, M:M, E:E, aj:aj, n:n, es:es, C:C, larg:n*es, linha:li/ni, entre:en/ne, lim:gp[Math.floor(gp.length*.9)], entreMed:gp[Math.floor(gp.length*.5)],
+      vaoL:pu?pu*med('X')/M-n*es:null, sem:(function(){ var a=FL.map(function(x){ return x.L; }).filter(Boolean).sort(function(x,y){ return x-y; }); return a.length?a[a.length>>1]:null; })(), vaoC:null, croL:pu?pu-n*es:null, croC:pv?pv-C:null, nota:-b.f, FL:FL, _pv:pv?pv*med('Y')/M:null};
+  });
+}
+function fdFalha(F, J, i, lim){   // % da linha em trechos de 30 cm ou mais sem planta, no miolo da parcela
+  var e=J.E[i], a=J.aj[i], w=F.w, h=F.h, tot=0, vaz=0, L=J.C*.85;
+  var le=function(x,y){ x=Math.round(x); y=Math.round(y); return x<0||y<0||x>=w||y>=h?0:F.sm[y*w+x]; };
+  for(var r=0;r<J.n;r++){ var seg=0; for(var y=-L/2;y<=L/2+.005;y+=.01){ var d=((r-(J.n-1)/2)*J.es+a.l+a.g*y/(J.C/2))*J.M, v=0, Y=(y+a.c)*J.M; for(var z=-1;z<2;z++) v=Math.max(v,le(e.c[0]+e.x[0]*(d+z)+e.y[0]*Y,e.c[1]+e.x[1]*(d+z)+e.y[1]*Y)); tot++; if(v<=lim) seg++; else { if(seg>=30) vaz+=seg; seg=0; } } if(seg>=30) vaz+=seg; }
+  return vaz/tot*100;
+}
+function fdTela(F, exp, ui){
+  var solo=fdSolo(F.m,F.w,F.h), nB=[]; plotsOf(exp).forEach(function(p){ if(nB.indexOf(p.bloco)<0) nB.push(p.bloco); }); nB.sort(function(a,b){ return a-b; });
+  var dentro=nB.filter(function(b){ var c=fdCroqui(exp,F.m,[b]), n=0; c.S.forEach(function(t){ var q=solo(t.c[0],t.c[1]); if(q[0]>0&&q[1]>0&&q[0]<F.w&&q[1]<F.h) n++; }); return n>c.S.length*.6; });
+  var S={bl:dentro.length?dentro:nB.slice(0,1), P:null, C:null, z:1, tx:0, ty:0, lw:100, lc:90, giro:0, J:null};
+  var v=document.createElement('canvas'); v.width=F.w; v.height=F.h; (function(){
+    var x=v.getContext('2d'), I=x.createImageData(F.w,F.h), D=I.data, c=[]; for(var i=0;i<256;i++){ c.push(null); }
+    for(i=0;i<256;i++){ var q=i/255; c[i]=q<.5?[68-35*q*2,1+143*q*2,84+56*q*2]:[33+220*(q-.5)*2,144+87*(q-.5)*2,140-103*(q-.5)*2]; }
+    for(i=0;i<F.ix.ndvi.length;i++){ var n=F.ix.ndvi[i]/1e4, k=c[Math.max(0,Math.min(255,Math.round((n-.1)/.4*255)))]; D[i*4]=k[0]; D[i*4+1]=k[1]; D[i*4+2]=k[2]; D[i*4+3]=255; }
+    x.putImageData(I,0,0); })();
+  var old=$('fd-tela'); if(old) old.remove();
+  var o=document.createElement('div'); o.id='fd-tela'; o.style.cssText='position:fixed;inset:0;z-index:100000;background:#07090a;display:flex;flex-direction:column;color:#e6edf3;font-size:13px';
+  o.innerHTML='<div style="padding:8px 12px;line-height:1.45"><b>Encaixe o croqui na foto</b> <button class="agx-x" id="fd-x" style="float:right">✕</button><div style="font-size:12px;color:#9fb0bb"><b>1.</b> Arraste cada ponto numerado até o <b>meio</b> da parcela da ponta, chegando perto. O ✥ move tudo; dois dedos aproximam. <b>2.</b> Toque em <b>Encaixar nas linhas</b>. <b>3.</b> Confira e calcule.</div><div id="fd-msg" style="font-size:12px;color:#7ee787;min-height:16px"></div></div>'+
+    '<div id="fd-area" style="flex:1;position:relative;overflow:hidden;touch-action:none"><canvas id="fd-cv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas></div>'+
+    '<div style="padding:8px 12px"><div class="agx-row" id="fd-bl">Blocos nesta foto: '+nB.map(function(b){ return '<label><input type="checkbox" value="'+b+'"'+(S.bl.indexOf(b)>=0?' checked':'')+'> '+b+'</label>'; }).join(' ')+'</div>'+
+    '<div class="agx-row"><label>Usar da largura <input type="number" class="agx-inp" id="fd-lw" value="100" min="20" max="140" style="width:58px">%</label><label>do comprimento <input type="number" class="agx-inp" id="fd-lc" value="90" min="20" max="120" style="width:58px">%</label> <label>Planta: NDVI acima de <input type="text" inputmode="decimal" class="agx-inp" id="fd-lim" placeholder="auto" style="width:52px"></label></div>'+
+    '<div class="agx-row"><button class="agx-btn" id="fd-giro">⟲ Girar numeração</button><button class="agx-btn" id="fd-gps">Voltar à posição do GPS</button></div><div class="agx-row"><button class="agx-btn pri" id="fd-enc" style="flex:1">🧲 Encaixar nas linhas</button><button class="agx-btn pri" id="fd-ok" style="flex:1">📐 Calcular</button></div></div>';
+  document.body.appendChild(o);
+  var cv=$('fd-cv'), g=cv.getContext('2d'), dpr=Math.min(2,window.devicePixelRatio||1), A=null;
+  function solta(){ if(S.J){ S.J=null; $('fd-msg').textContent=''; } }
+  function gps(){ solta(); S.C=fdCroqui(exp,F.m,S.bl); if(!S.C) return; S.giro=0; S.P=S.C.EN.map(function(e){ return solo(e[0],e[1]); });
+    var mx=(S.P[0][0]+S.P[2][0])/2, my=(S.P[0][1]+S.P[2][1])/2, dx=mx<0||mx>F.w?F.w/2-mx:0, dy=my<0||my>F.h?F.h/2-my:0; S.P.forEach(function(p){ p[0]+=dx; p[1]+=dy; }); }
+  function hom(){ return m3quad(S.C.K,S.P); }
+  function polig(H,t){
+    if(S.J){ var J=S.J, i=S.C.S.indexOf(t), e=J.E[i], a=J.aj[i], X=J.larg/2*S.lw/100, Y=J.C/2*S.lc/100; return [[-1,-1],[1,-1],[1,1],[-1,1]].map(function(q){ var y=q[1]*Y, d=(q[0]*X+a.l+a.g*y/(J.C/2))*J.M; y=(y+a.c)*J.M; return [e.c[0]+e.x[0]*d+e.y[0]*y,e.c[1]+e.x[1]*d+e.y[1]*y]; }); }
+    return t.k.map(function(k){ return m3p(H,t.uv[0]+k[0]*S.lw/100,t.uv[1]+k[1]*S.lc/100); });
+  }
+  function perto(k){ var b=null,d=1e9; S.C.S.forEach(function(t){ var e=Math.hypot(t.uv[0]-k[0],t.uv[1]-k[1]); if(e<d){ d=e; b=t; } }); return b; }
+  function des(){
+    var W=cv.clientWidth, Hh=cv.clientHeight; if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(Hh*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(Hh*dpr); }
+    g.setTransform(1,0,0,1,0,0); g.fillStyle='#07090a'; g.fillRect(0,0,cv.width,cv.height); g.setTransform(S.z*dpr,0,0,S.z*dpr,S.tx*dpr,S.ty*dpr); g.imageSmoothingEnabled=S.z<1.5; g.drawImage(v,0,0);
+    if(!S.C) return; var H=hom(); if(!H) return; g.lineWidth=1.5/S.z; g.strokeStyle=S.J?'#7ee787':'#fff';
+    S.C.S.forEach(function(t){ var q=polig(H,t); g.beginPath(); q.forEach(function(p,i){ g[i?'lineTo':'moveTo'](p[0],p[1]); }); g.closePath(); g.stroke(); });
+    var tela=function(p){ return [p[0]*S.z+S.tx,p[1]*S.z+S.ty]; }; g.setTransform(dpr,0,0,dpr,0,0); g.textAlign='center'; g.textBaseline='middle';
+    S.P.forEach(function(p,i){ var q=tela(p), t=perto(S.C.K[i]); g.beginPath(); g.arc(q[0],q[1],17,0,7); g.fillStyle='rgba(227,64,52,.35)'; g.fill(); g.lineWidth=2.5; g.strokeStyle='#ff5a4d'; g.stroke(); g.fillStyle='#ff5a4d'; g.fillRect(q[0]-1.5,q[1]-1.5,3,3);
+      g.font='700 13px sans-serif'; g.lineWidth=4; g.strokeStyle='#000'; var nm='nº '+coletaNumero(exp,t.p.bloco,t.p.trat_idx); g.strokeText(nm,q[0],q[1]-27); g.fillStyle='#fff'; g.fillText(nm,q[0],q[1]-27); });
+    var c=tela(meio()); g.beginPath(); g.arc(c[0],c[1],20,0,7); g.fillStyle='rgba(88,166,255,.45)'; g.fill(); g.fillStyle='#fff'; g.font='700 22px sans-serif'; g.fillText('✥',c[0],c[1]+1);
+  }
+  function meio(){ return [0,1].map(function(i){ return (S.P[0][i]+S.P[1][i]+S.P[2][i]+S.P[3][i])/4; }); }
+  function caber(){ var W=cv.clientWidth, Hh=cv.clientHeight; S.z=Math.min(W/F.w,Hh/F.h); S.tx=(W-F.w*S.z)/2; S.ty=(Hh-F.h*S.z)/2; }
+  var pt={}, pega=null, pin=null;
+  function pos(e){ var r=cv.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]; }
+  function zoom(k,c){ var z=Math.max(.08,Math.min(8,S.z*k)); k=z/S.z; S.tx=c[0]-(c[0]-S.tx)*k; S.ty=c[1]-(c[1]-S.ty)*k; S.z=z; }
+  cv.onpointerdown=function(e){ try{ cv.setPointerCapture(e.pointerId); }catch(x){} pt[e.pointerId]=pos(e); var ids=Object.keys(pt); if(ids.length===2){ pega=null; pin=1; return; }
+    var q=pos(e), best=30; pega='fundo'; if(S.C){ S.P.concat([meio()]).forEach(function(p,i){ var d=Math.hypot(p[0]*S.z+S.tx-q[0],p[1]*S.z+S.ty-q[1]); if(d<best){ best=d; pega=i; } }); } };
+  cv.onpointermove=function(e){ if(!pt[e.pointerId]) return; var q=pos(e), a=pt[e.pointerId], dx=q[0]-a[0], dy=q[1]-a[1], ids=Object.keys(pt);
+    if(ids.length===2){ var b=pt[ids[0]===String(e.pointerId)?ids[1]:ids[0]], d0=Math.hypot(a[0]-b[0],a[1]-b[1]), d1=Math.hypot(q[0]-b[0],q[1]-b[1]); S.tx+=dx/2; S.ty+=dy/2; if(d0>5) zoom(d1/d0,[(q[0]+b[0])/2,(q[1]+b[1])/2]); }
+    else if(pega==='fundo'){ S.tx+=dx; S.ty+=dy; }
+    else if(pega===4 && !solta()) S.P.forEach(function(p){ p[0]+=dx/S.z; p[1]+=dy/S.z; });
+    else if(pega!=null){ solta(); S.P[pega][0]+=dx/S.z; S.P[pega][1]+=dy/S.z; }
+    pt[e.pointerId]=q; if(!A) A=requestAnimationFrame(function(){ A=null; des(); }); };
+  cv.onpointerup=cv.onpointercancel=function(e){ delete pt[e.pointerId]; if(!Object.keys(pt).length) pega=null; };
+  cv.onwheel=function(e){ e.preventDefault(); zoom(e.deltaY<0?1.2:1/1.2,pos(e)); des(); };
+  o.querySelectorAll('#fd-bl input').forEach(function(i){ i.onchange=function(){ var b=[].filter.call(o.querySelectorAll('#fd-bl input'),function(x){ return x.checked; }).map(function(x){ return +x.value; }); if(!b.length){ i.checked=true; return; } S.bl=b; gps(); des(); }; });
+  ['lw','lc'].forEach(function(k){ $('fd-'+k).oninput=function(){ var n=parseFloat(this.value); if(n>=20&&n<=140){ S[k]=n; des(); } }; });
+  $('fd-enc').onclick=function(){
+    var b=this, antes=S.P.map(function(p){ return p.slice(); }); b.disabled=true; $('fd-msg').textContent='Procurando as linhas…';
+    setTimeout(function(){ fdEncaixar(F,S,exp,function(p){ $('fd-msg').textContent='Procurando as linhas… '+Math.round(p*100)+'%'; }).then(function(J){
+      b.disabled=false; var br=function(x){ return x.toFixed(2).replace('.',',')+' m'; };
+      if(J.linha-J.entre<.04 || (J.nota<20 && J.linha-J.entre<.07)){ S.P=antes; S.J=null; $('fd-msg').innerHTML='<span style="color:#e3b341">Não achei as linhas aqui. Chegue os quatro pontos mais perto do meio das parcelas das pontas e tente de novo.</span>'; des(); return; }
+      J.vaoC=J._pv&&J.sem?J._pv-J.sem:null; S.P=J.P; S.J=J; $('fd-msg').textContent='✓ Encaixado. Confira se as pontas são mesmo as pontas.'+(J.vaoL!=null?' Entre parcelas: '+br(J.vaoL)+' (croqui '+br(J.croL)+').':'')+(J.sem?' Comprimento semeado: '+br(J.sem)+' (croqui '+br(J.C)+').':'')+(J.vaoC!=null?' Corredor: '+br(J.vaoC)+' (croqui '+br(J.croC)+').':'');
+      var sc=S.C.S.filter(function(t,i){ return J.aj[i].cor<=.05; }).map(function(t){ return coletaNumero(exp,t.p.bloco,t.p.trat_idx); }).sort(function(a,b){ return a-b; });
+      if(sc.length) $('fd-msg').textContent+=' ⚠ Em '+sc.length+' parcelas o corredor não aparece em nenhuma coluna da carreira; a ponta delas é estimada: '+sc.join(', ')+'.';
+      des();
+    }).catch(function(e){ b.disabled=false; $('fd-msg').textContent=e.message||e; }); },30);
+  };
+  $('fd-giro').onclick=function(){ solta(); S.P=S.P.slice(2).concat(S.P.slice(0,2)); des(); };   // meia volta: a primeira parcela passa para a outra ponta
+  $('fd-gps').onclick=function(){ gps(); des(); };
+  function sair(){ window.removeEventListener('resize',redim); o.remove(); }
+  function redim(){ des(); }
+  window.addEventListener('resize',redim);
+  $('fd-x').onclick=function(){ sair(); ui.status('Cálculo cancelado.',0); };
+  $('fd-ok').onclick=function(){
+    var H=hom(), W=F.w, fora=0; if(!H){ msg('Os quatro pontos precisam formar um quadrilátero','ty'); return; }
+    var IX=Object.keys(F.ix), J=S.J, aviso='', lim=null;
+    if(!J) aviso='Croqui não encaixado nas linhas: a falha na linha não foi calculada.';
+    else if(J.entreMed>.45) aviso='As linhas já se fecharam: não dá mais para medir falha por esta foto.';
+    else { var lq=parseFloat(String($('fd-lim').value).replace(',','.')); lim=lq>0&&lq<1?lq:Math.round((J.entreMed+J.linha)*50)/100; }   // meio do caminho entre o solo da entrelinha e a linha plantada
+    var out=S.C.S.map(function(t, it){
+      var q=polig(H,t), xs=q.map(function(p){ return p[0]; }), ys=q.map(function(p){ return p[1]; }), x0=Math.floor(Math.min.apply(null,xs)), x1=Math.ceil(Math.max.apply(null,xs)), y0=Math.floor(Math.min.apply(null,ys)), y1=Math.ceil(Math.max.apply(null,ys)), n=0, s2=0, tot=0, s={};
+      IX.forEach(function(k){ s[k]=0; });
+      for(var y=y0;y<=y1;y++) for(var x=x0;x<=x1;x++) if(pip(x+.5,y+.5,q)){ tot++; if(x<0||y<0||x>=W||y>=F.h) continue; var o=y*W+x, falta=false; for(var i=0;i<IX.length;i++) if(F.ix[IX[i]][o]===-32768) falta=true; if(falta) continue; n++; for(i=0;i<IX.length;i++) s[IX[i]]+=F.ix[IX[i]][o]; var z=F.ix.ndvi[o]; s2+=z*z; }
+      if(n<tot*.95||!n){ fora++; n=0; }   // parcela cortada pela borda da foto não entra
+      var v={}; IX.forEach(function(k){ v[k]=n?s[k]/n/1e4:null; }); v.falha=n&&lim!=null?fdFalha(F,J,it,lim):null;
+      return {bloco:t.p.bloco, trat_idx:t.p.trat_idx, trat_nome:t.p.trat_nome, ll:t.p.ll, px:q, uv:S.C.reta?t.uv:null, v:v, ndvi:v.ndvi, dp:n>1?Math.sqrt(Math.max(0,s2/n/1e8-v.ndvi*v.ndvi)):null, n:n};
+    });
+    if(fora===out.length){ msg('As parcelas estão fora da foto','ty'); return; }
+    var dia=F.m.data||hoje(), res={key:ndviKey(exp.id,'tif',dia+'_'+Date.now()), tipo:'tif', foto:1, data:dia, fonte:'Foto do drone, bloco '+S.bl.join(' e '), arquivo:F.nome, crs:J?'encaixada nas linhas':'encaixada à mão', pixelM:F.m.alt/F.m.d[0], bord:0, limiar:lim, aviso:aviso, vaoL:J?J.vaoL:null, vaoC:J?J.vaoC:null, plots:out, expNome:exp.name, H:H, ang:S.C.ang, esc:J?[J.E[0].X/J.M,J.E[0].Y/J.M]:[1,1]};
+    KV.put('ndvi',res).then(function(){ window._fdFoto={key:res.key,v:v}; sair(); ui.status('Pronto: '+(out.length-fora)+' parcelas.'+(fora?' '+fora+' ficaram fora da foto.':''),1); ui.renderTif(res); });
+  };
+  window._fd={S:S, F:F, des:des}; gps(); requestAnimationFrame(function(){ caber(); des(); });
 }
 
 function abrirNdviModal(expId, aba){
@@ -10693,7 +11029,7 @@ function abrirNdviModal(expId, aba){
   var de=(exp.dataSemeadura && /^\d{4}-\d{2}-\d{2}/.test(exp.dataSemeadura)) ? addDias(exp.dataSemeadura.slice(0,10),-15) : addDias(hoje(),-120);
   var sel='<select class="agx-inp" id="agx-n-exp" style="flex:1">'+lista.map(function(e){ return '<option value="'+e.id+'"'+(e.id===exp.id?' selected':'')+'>'+esc(e.name)+(e.cultura?' · '+esc(e.cultura):'')+'</option>'; }).join('')+'</select>';
   var h='<div class="agx-sec" style="padding-bottom:8px"><div class="agx-row">'+sel+'</div></div>';
-  h+='<div class="agx-tabs"><button class="agx-tab'+(aba==='s2'?' on':'')+'" data-aba="s2">Sentinel-2 · grátis · 10 m</button><button class="agx-tab'+(aba==='tif'?' on':'')+'" data-aba="tif">GeoTIFF · por parcela</button></div>';
+  h+='<div class="agx-tabs"><button class="agx-tab'+(aba==='s2'?' on':'')+'" data-aba="s2">Sentinel-2 · grátis · 10 m</button><button class="agx-tab'+(aba==='tif'?' on':'')+'" data-aba="tif">Mapa GeoTIFF · por parcela</button><button class="agx-tab'+(aba==='foto'?' on':'')+'" data-aba="foto">Foto do drone · por parcela</button></div>';
   if(aba==='s2'){
     h+='<div class="agx-sec">';
     h+='<div class="agx-row"><label>De <input type="date" class="agx-inp" id="agx-de" value="'+de+'"></label><label>até <input type="date" class="agx-inp" id="agx-ate" value="'+hoje()+'"></label></div>';
@@ -10705,6 +11041,12 @@ function abrirNdviModal(expId, aba){
     h+='<div class="agx-note"><b>Como ler:</b> média do NDVI de todo o experimento, ponderada pela área de cada pixel de 10 × 10 m dentro dele. Nuvens e sombras são descartadas pela máscara que vem com a imagem. Pontos vazados = data com mais de 40% da área coberta. Toque num ponto para ver os pixels no mapa.<br>'+
          '<b>Limite:</b> um pixel tem 100 m², então este NDVI é do ensaio inteiro, não de cada parcela. Para NDVI por parcela use a aba GeoTIFF (drone ou satélite de alta resolução).</div>';
     h+='</div>';
+  } else if(aba==='foto'){
+    h+='<div class="agx-sec"><div class="agx-note" style="margin-bottom:8px">Para uma foto avulsa do drone multiespectral (DJI Mavic 3M), sem montar o mapa. Marque <b>os quatro arquivos .TIF do mesmo disparo</b> (_MS_G, _MS_R, _MS_RE e _MS_NIR). O app reconhece cada um e calcula NDVI, NDRE, GNDVI e a falha na linha. Com só o _MS_R e o _MS_NIR, sai o NDVI e a falha.</div>'+
+      '<div class="agx-row"><input type="file" id="fd-arq" multiple accept=".tif,.tiff,image/tiff" class="agx-inp" style="flex:1"></div>'+
+      '<button class="agx-btn pri" id="fd-go" style="width:100%">📷 Abrir a foto e encaixar o croqui</button>'+
+      '<div id="agx-st" class="agx-note"></div><div class="agx-prog"><div id="agx-pb"></div></div><div id="agx-tres"></div>'+
+      '<div class="agx-note"><b>Como ler:</b> é a média de tudo o que está dentro da parcela, com solo e palha. Com a planta pequena, o NDVI mostra mais a falha e a cobertura do que o vigor; com a lavoura fechada, o NDRE separa melhor. <b>Falha:</b> trechos de 30 cm ou mais sem planta na linha; não é contagem de plantas, e inço na linha conta como planta. Compare datas com a mesma altura de voo e perto do meio-dia.</div><div id="agx-thist"></div></div>';
   } else {
     h+='<div class="agx-sec">';
     h+='<div class="agx-row"><input type="file" id="agx-tif" accept=".tif,.tiff,image/tiff" class="agx-inp" style="flex:1"></div>';
@@ -10730,6 +11072,9 @@ function abrirNdviModal(expId, aba){
     $('agx-s2-stop').onclick=function(){ _abort=true; };
     $('agx-s2-csv').onclick=function(){ KV.get('ndvi', ndviKey(exp.id,'s2')).then(function(c){ if(c&&c.res&&Object.keys(c.res).length) csvS2(c,exp); else msg('Calcule primeiro','ty'); }); };
     KV.get('ndvi', ndviKey(exp.id,'s2')).then(function(c){ if(c && c.sig===geomSig(exp)) renderS2(c, exp); else if(c) ui.status('O experimento mudou de lugar ou de tamanho desde o último cálculo; calcule de novo.', 0); });
+  } else if(aba==='foto'){
+    $('fd-go').onclick=function(){ var f=$('fd-arq').files; if(!f.length){ msg('Escolha os arquivos da foto','ty'); return; } fdAbrir(f, exp, ui); };
+    listarTifs(exp);
   } else {
     $('agx-tif-go').onclick=function(){
       var f=$('agx-tif').files[0]; if(!f){ msg('Escolha o arquivo GeoTIFF','ty'); return; }
@@ -10761,25 +11106,60 @@ function renderS2(cache, exp){
   l.querySelectorAll('[data-ver]').forEach(function(b){ b.onclick=function(){ desenharGrade(cache.res[b.dataset.ver], exp); $('agx-ndvi').classList.remove('on'); }; });
 }
 
-function renderTif(res, exp){
+function renderTif(res, exp, k){
   var box=$('agx-tres'); if(!box) return;
-  var ok=res.plots.filter(function(p){ return p.ndvi!=null; });
+  var T=fdTem(res); k=k&&T.indexOf(k)>=0?k:(T[0]||'ndvi');
+  var ok=res.plots.filter(function(p){ return p.ndvi!=null; }), f=fdFaixa(res,k);
   var h='<div class="agx-card" style="margin-top:10px"><div class="agx-nm">'+brData(res.data)+' · '+esc(res.fonte)+'</div>'+
-        '<div class="agx-sub">'+esc(res.arquivo)+' · '+esc(res.crs)+' · pixel ≈ '+(res.pixelM<1?(res.pixelM*100).toFixed(1)+' cm':res.pixelM.toFixed(2)+' m')+' · bordadura '+res.bord+' m · '+ok.length+'/'+res.plots.length+' parcelas com valor</div>';
+        '<div class="agx-sub">'+esc(res.arquivo)+' · '+esc(res.crs)+' · pixel ≈ '+(res.pixelM<1?(res.pixelM*100).toFixed(1)+' cm':res.pixelM.toFixed(2)+' m')+(res.foto?'':' · bordadura '+res.bord+' m')+' · '+ok.length+'/'+res.plots.length+' parcelas com valor'+(res.limiar?' · planta = NDVI acima de '+String(res.limiar.toFixed(2)).replace('.',','):'')+'</div>';
   if(res.pixelM>2) h+='<div class="agx-note" style="color:#e3b341">Pixel grande para parcelas: cada parcela tem poucos pixels e o valor mistura vizinhas.</div>';
-  h+='<div class="agx-row" style="margin-top:6px"><button class="agx-btn" id="agx-t-map">🗺 Ver no mapa</button><button class="agx-btn pri" id="agx-t-cad">📊 Lançar no caderno</button><button class="agx-btn" id="agx-t-csv">📄 CSV</button></div>';
-  var rt=resumoTrat(res);
-  h+='<div class="agx-ttl" style="margin-top:8px">Média por tratamento (maior para menor)</div><table class="agx-tbl"><tr><th>Tratamento</th><th>NDVI médio</th><th>Parcelas</th></tr>';
-  rt.forEach(function(r){ h+='<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:'+ndviCor(r.m)+';margin-right:5px"></span>'+esc(r.trat)+'</td><td class="agx-num">'+r.m.toFixed(3)+'</td><td class="agx-num">'+r.n+'</td></tr>'; });
-  h+='</table><details style="margin-top:6px"><summary style="cursor:pointer;color:#5c7a8a">Valores por parcela</summary><table class="agx-tbl"><tr><th>Bloco</th><th>Tratamento</th><th>NDVI</th><th>DP</th><th>Pixels</th></tr>';
-  res.plots.slice().sort(function(a,b){ return a.bloco-b.bloco||a.trat_idx-b.trat_idx; }).forEach(function(p){
-    h+='<tr><td>B'+p.bloco+'</td><td>'+esc(p.trat_nome)+'</td><td class="agx-num">'+f3(p.ndvi)+'</td><td class="agx-num">'+(p.dp!=null?p.dp.toFixed(3):'–')+'</td><td class="agx-num">'+p.n+'</td></tr>';
+  if(res.aviso) h+='<div class="agx-note" style="color:#e3b341">'+esc(res.aviso)+'</div>';
+  if(T.length>1) h+='<div class="agx-row" style="margin-top:6px">'+T.map(function(q){ return '<button class="agx-btn'+(q===k?' pri':'')+'" data-ix="'+q+'">'+FDX[q].n+'</button>'; }).join('')+'</div>';
+  h+='<div class="agx-row" style="margin-top:6px"><button class="agx-btn" id="agx-t-map">🗺 Ver no mapa</button>'+(window._fdFoto&&window._fdFoto.key===res.key&&res.H?'<button class="agx-btn" id="agx-t-img">🖼 Imagem</button>':'')+'<button class="agx-btn pri" id="agx-t-cad">📊 Lançar '+(T.length>1?'tudo ':'')+'no caderno</button><button class="agx-btn" id="agx-t-csv">📄 CSV</button></div>';
+  var rt=resumoTrat(res,k);
+  h+='<div class="agx-ttl" style="margin-top:8px">'+FDX[k].n+': média por tratamento (maior para menor)</div><table class="agx-tbl"><tr><th>Tratamento</th><th>Média</th><th>Parcelas</th></tr>';
+  rt.forEach(function(r){ h+='<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:'+fdCor(k,r.m,f)+';margin-right:5px"></span>'+esc(r.trat)+'</td><td class="agx-num">'+fdTxt(k,r.m)+'</td><td class="agx-num">'+r.n+'</td></tr>'; });
+  h+='</table><details style="margin-top:6px"><summary style="cursor:pointer;color:#5c7a8a">Valores por parcela</summary><table class="agx-tbl"><tr><th>Parcela</th><th>Tratamento</th>'+T.map(function(q){ return '<th>'+FDX[q].n+'</th>'; }).join('')+(res.foto?'':'<th>DP</th>')+'<th>Pixels</th></tr>';
+  ok.slice().sort(function(a,b){ return a.bloco-b.bloco||(+coletaNumero(exp,a.bloco,a.trat_idx))-(+coletaNumero(exp,b.bloco,b.trat_idx)); }).forEach(function(p){
+    h+='<tr><td>'+esc(coletaNumero(exp,p.bloco,p.trat_idx))+' · B'+p.bloco+'</td><td>'+esc(p.trat_nome)+'</td>'+T.map(function(q){ return '<td class="agx-num">'+fdTxt(q,fdVal(p,q))+'</td>'; }).join('')+(res.foto?'':'<td class="agx-num">'+(p.dp!=null?p.dp.toFixed(3):'–')+'</td>')+'<td class="agx-num">'+p.n+'</td></tr>';
   });
   h+='</table></details></div>';
   box.innerHTML=h;
-  $('agx-t-map').onclick=function(){ desenharParcelas(res, exp); $('agx-ndvi').classList.remove('on'); };
+  box.querySelectorAll('[data-ix]').forEach(function(b){ b.onclick=function(){ renderTif(res, exp, b.dataset.ix); }; });
+  $('agx-t-map').onclick=function(){ $('agx-ndvi').classList.remove('on'); desenharParcelas(res, exp, k); };
+  if($('agx-t-img')) $('agx-t-img').onclick=function(){ fdImagem(res, exp, k); };
   $('agx-t-cad').onclick=function(){ lancarNoCaderno(res, exp); };
   $('agx-t-csv').onclick=function(){ csvTif(res, exp); };
+}
+function fdImagem(res, exp, k){   // a foto com as parcelas coloridas, para guardar ou mandar
+  /* (v78) foto endireitada: em pé, norte para cima, com a mesma escala em toda a área. Fundo cinza para a cor da parcela aparecer. */
+  var F=window._fdFoto, xs=[], ys=[], f=fdFaixa(res,k), P=res.plots.filter(function(p){ return p.px; }), Hi=m3inv(res.H), ex=res.esc||[1,1];
+  var q90=Math.round((res.ang||0)/(Math.PI/2)), co=[1,0,-1,0][((q90%4)+4)%4], se=[0,1,0,-1][((q90%4)+4)%4];   // gira só de 90 em 90 graus
+  var ida=function(q){ var u=m3p(Hi,q[0],q[1]), x=u[0]*ex[0], y=u[1]*ex[1]; return [x*co-y*se,-(x*se+y*co)]; };
+  var volta=function(x,y){ y=-y; return m3p(res.H,(x*co+y*se)/ex[0],(-x*se+y*co)/ex[1]); };
+  P.forEach(function(p){ p._m=p.px.map(ida); });
+  /* (v79) desenho limpo: caixas iguais, em colunas e carreiras retas. É só o desenho; os valores vêm das caixas que seguem as linhas. */
+  var limpa=P.length>1&&P.every(function(p){ return p.uv; }), maxd=0;
+  if(limpa){ var col={}, car={}, w2=0, h2=0, por=function(o,k,v){ (o[k]=o[k]||[]).push(v); }, me=function(a){ return a.reduce(function(x,y){ return x+y; },0)/a.length; };
+    var par=q90%2!==0, K=P.map(function(p){ var a=p.uv[0].toFixed(3), b=p.uv[1].toFixed(3); return par?[b,a]:[a,b]; });
+    P.forEach(function(p,i){ var m=p._m, X=0, Y=0; m.forEach(function(q){ X+=q[0]/4; Y+=q[1]/4; }); p._c=[X,Y]; var a=Math.hypot(m[1][0]-m[0][0],m[1][1]-m[0][1]), b=Math.hypot(m[2][0]-m[1][0],m[2][1]-m[1][1]); w2+=(par?b:a)/2/P.length; h2+=(par?a:b)/2/P.length; por(col,K[i][0],X); por(car,K[i][1],Y); });
+    P.forEach(function(p,i){ var X=me(col[K[i][0]]), Y=me(car[K[i][1]]); maxd=Math.max(maxd,Math.abs(X-p._c[0]),Math.abs(Y-p._c[1])); delete p._c; p._m=[[X-w2,Y-h2],[X+w2,Y-h2],[X+w2,Y+h2],[X-w2,Y+h2]]; }); window._fdDesvio=maxd; }
+  P.forEach(function(p){ p._m.forEach(function(q){ xs.push(q[0]); ys.push(q[1]); }); });
+  var m=2.2, x0=Math.min.apply(null,xs)-m, y0=Math.min.apply(null,ys)-m, x1=Math.max.apply(null,xs)+m, y1=Math.max.apply(null,ys)+m, z=Math.min(45,3200/Math.max(x1-x0,y1-y0)), H=110;
+  var c=document.createElement('canvas'); c.width=Math.max(900,Math.round((x1-x0)*z)); c.height=Math.round((y1-y0)*z)+H; var g=c.getContext('2d'); g.fillStyle='#0d1117'; g.fillRect(0,0,c.width,c.height);
+  (function(){ var W=F.v.width, h=F.v.height, D=F.v.getContext('2d').getImageData(0,0,W,h).data, G=new Uint8Array(W*h), i, hi=new Uint32Array(256), w=Math.round((x1-x0)*z), t=c.height-H, I=g.createImageData(w,t), O=I.data;
+    for(i=0;i<G.length;i++){ G[i]=D[i*4]*.3+D[i*4+1]*.59+D[i*4+2]*.11; hi[G[i]]++; }
+    var lo=0, up=255, s=0; while(s<G.length*.05) s+=hi[lo++]; s=0; while(s<G.length*.02) s+=hi[up--]; var r=235/Math.max(1,up-lo);
+    for(var y=0;y<t;y++) for(var x=0;x<w;x++){ var q=volta(x0+(x+.5)/z,y0+(y+.5)/z), a=q[0]-.5, b=q[1]-.5, X=Math.floor(a), Y=Math.floor(b), o=(y*w+x)*4, v=0; if(X>=0&&Y>=0&&X<W-1&&Y<h-1){ a-=X; b-=Y; X+=Y*W; v=(G[X]*(1-a)+G[X+1]*a)*(1-b)+(G[X+W]*(1-a)+G[X+W+1]*a)*b; v=20+Math.max(0,Math.min(235,(v-lo)*r)); } O[o]=O[o+1]=O[o+2]=v; O[o+3]=255; }
+    g.putImageData(I,0,H); })();
+  g.setTransform(z,0,0,z,-x0*z,H-y0*z);
+  P.forEach(function(p){ g.beginPath(); p._m.forEach(function(q,i){ g[i?'lineTo':'moveTo'](q[0],q[1]); }); g.closePath(); g.globalAlpha=.38; g.fillStyle=fdCor(k,fdVal(p,k),f); g.fill(); g.globalAlpha=1; g.lineWidth=.1; g.strokeStyle=g.fillStyle; g.stroke(); });
+  g.setTransform(1,0,0,1,0,0); g.textAlign='center'; g.lineWidth=6; g.strokeStyle='#000'; g.fillStyle='#fff';
+  P.forEach(function(p){ var X=0,Y=0; p._m.forEach(function(q){ X+=q[0]/4; Y+=q[1]/4; }); delete p._m; X=(X-x0)*z; Y=(Y-y0)*z+H; [[coletaNumero(exp,p.bloco,p.trat_idx),-10,'700 34px sans-serif'],[fdTxt(k,fdVal(p,k)),26,'700 27px sans-serif']].forEach(function(t){ g.font=t[2]; g.strokeText(t[0],X,Y+t[1]); g.fillText(t[0],X,Y+t[1]); }); });
+  g.textAlign='left'; g.font='700 30px sans-serif'; g.fillText(FDX[k].n+' · '+exp.name+' · '+brData(res.data),20,42);
+  g.font='22px sans-serif'; var L=k==='falha'?[['#4caf50','menos de 10%'],['#fac83c','10 a 20%'],['#e63c3c','20% ou mais']]:[[fdCor(k,f[0],f),fdTxt(k,f[0])],[fdCor(k,(f[0]+f[1])/2,f),fdTxt(k,(f[0]+f[1])/2)],[fdCor(k,f[1],f),fdTxt(k,f[1])]], X=20;
+  L.forEach(function(l){ g.fillStyle=l[0]; g.fillRect(X,64,24,24); g.fillStyle='#fff'; g.fillText(l[1],X+32,84); X+=60+g.measureText(l[1]).width; }); g.fillStyle='#9fb0bb'; g.fillText('Em cima: nº da parcela. Embaixo: valor.',X+10,84); if(limpa){ g.font='18px sans-serif'; g.fillText('Desenho alinhado para leitura. O valor foi medido seguindo as linhas de semeadura.',20,H-6); }
+  c.toBlob(function(b){ var n=k+'_'+slug(exp.name)+'_'+res.data+'.jpg', a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=n; a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); },20000); msg('✓ Imagem salva: '+n); },'image/jpeg',.9);
 }
 
 function listarTifs(exp){
@@ -15129,7 +15509,8 @@ function droneAbrir(){
       '2. No DJI Pilot 2: <b>Rota → Importar (KMZ/KML)</b> e escolha <b>mapeamento de área</b>. O app traça as linhas de voo dentro do retângulo.<br>'+
       '3. Ajuste altura, sobreposição e calibração conforme o manual do drone multiespectral. Voe com luz uniforme, perto do meio-dia.<br>'+
       '4. Gere o ortomosaico (ex.: DJI Terra) e exporte o <b>NDVI em GeoTIFF</b>.<br>'+
-      '5. No AgroLayout, abra <b>🛰 NDVI → GeoTIFF</b> e importe o arquivo: sai o NDVI de cada parcela, já descontada a bordadura.'+
+      '5. No AgroLayout, abra <b>🛰 NDVI → GeoTIFF</b> e importe o arquivo: sai o NDVI de cada parcela, já descontada a bordadura.<br>'+
+      '<b>Só uma foto, sem mapa?</b> Use <b>🛰 NDVI → Foto do drone</b>.'+
     '</div></div>';
   document.body.appendChild(o);
   function fechar(){ o.remove(); setTimeout(function(){ if(!$('drone-ov')) limparCamada(); }, 30000); }   // contorno fica 30 s no mapa
