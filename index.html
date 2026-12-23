@@ -1181,7 +1181,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo" title="Versão 80">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v80</small></div>
+    <div class="logo" title="Versão 81">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v81</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -9712,6 +9712,10 @@ function injectCSS(){
   '.agx-pill b{font-weight:400}',
   '.agx-chips{position:absolute;top:10px;left:56px;right:66px;align-items:flex-start;z-index:650;display:flex;flex-direction:column;gap:4px;pointer-events:none}',
   '.agx-chip{pointer-events:auto;background:rgba(7,9,10,.88);border:1px solid #d2a8ff;color:#d2a8ff;border-radius:12px;padding:3px 9px;font-size:10.5px;font-family:var(--fm,monospace);display:flex;gap:6px;align-items:center}',
+  '#fd-barra{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:3000;background:rgba(7,9,10,.92);border:1px solid #30363d;border-radius:8px;padding:5px 6px;color:#e6edf3;font-size:11px;text-align:center;max-width:97vw}',
+  '#fd-barra .l1{display:flex;gap:4px;justify-content:center}','#fd-barra .agx-btn{padding:7px 8px;font-size:11px;white-space:nowrap;margin:0}','#fd-barra .l2{margin-top:4px;line-height:1.35}',
+  '#fd-barra.min .l2,#fd-barra.min [data-q]:not(.pri){display:none}',
+  '@media(max-width:820px){.agx-chips{top:66px;left:58px;right:8px}}',
   '.agx-chip.ndvi{border-color:#a6d96a;color:#a6d96a}',
   '.agx-chip.ndvi button{flex:none;background:#a6d96a;color:#07090a;border-radius:8px;padding:7px 10px;font-weight:700;font-size:12px}',
   '.agx-chip button{background:none;border:none;color:inherit;cursor:pointer;font-size:12px;padding:0}',
@@ -10346,10 +10350,14 @@ var _abort=false;
 function limparNdviCamadas(){
   Object.keys(ndviLayers).forEach(function(k){ try{ MAP.removeLayer(ndviLayers[k]); }catch(e){} delete ndviLayers[k]; unchip('agx-chip-'+k); });
 }
+/* (v81) no celular o painel tapa metade do mapa: ao ver NDVI ele recolhe sozinho, e volta ao sair */
+var painelNdvi=false, barraMin=false;
+function painelSome(){ var b=$('side-toggle'); if(b && getComputedStyle(b).display!=='none' && !document.body.classList.contains('side-min')){ toggleSide(true); painelNdvi=true; } }
+function painelVolta(){ if(painelNdvi && !Object.keys(ndviLayers).length){ painelNdvi=false; if(document.body.classList.contains('side-min')) toggleSide(false); } }
 function setNdviLayer(nome, layer, txt){
   if(ndviLayers[nome]){ try{ MAP.removeLayer(ndviLayers[nome]); }catch(e){} }
   ndviLayers[nome]=layer; layer.addTo(MAP);
-  chip('agx-chip-'+nome, txt, 'ndvi', function(){ try{ MAP.removeLayer(layer); }catch(e){} delete ndviLayers[nome]; unchip('agx-chip-'+nome); });
+  chip('agx-chip-'+nome, txt, 'ndvi', function(){ try{ MAP.removeLayer(layer); }catch(e){} delete ndviLayers[nome]; unchip('agx-chip-'+nome); painelVolta(); });
 }
 function geomSig(e){ return [e.lat,e.lng,e.angle,e.nTrat,e.nBlocos,e.nLinhas,e.espLinhas,e.pLarg,e.pComp,e.espTrat,e.espBlocos].join('|'); }
 function ndviKey(expId, tipo, extra){ return curId+'|'+expId+'|'+tipo+(extra?'|'+extra:''); }
@@ -10528,6 +10536,7 @@ function desenharGrade(r, exp){
       .bindTooltip(p[2]==null?'Pixel nublado ou sem dado':'NDVI '+p[2].toFixed(3)+' · '+Math.round(p[3]*100)+'% dentro do ensaio',{sticky:true})
       .addTo(lg);
   });
+  painelSome();
   setNdviLayer('s2', lg, 'NDVI Sentinel-2 · '+brData(r.data)+' · '+exp.name);
   try{ MAP.fitBounds(lg.getLayers().reduce(function(b,l){ return b.extend(l.getBounds()); }, L.latLngBounds([])).pad(0.3)); }catch(e){}
 }
@@ -10640,16 +10649,23 @@ function desenharParcelas(res, exp, k){
     var x=fdVal(p,k); if(x==null && res.foto) return;
     L.polygon(p.ll,{color:'#000',weight:.6,fillColor:fdCor(k,x,f),fillOpacity:x==null?.1:.85})
       .bindTooltip('<b>'+esc(p.trat_nome)+'</b> · B'+p.bloco+' · parcela '+esc(coletaNumero(exp,p.bloco,p.trat_idx))+'<br>'+T.map(function(q){ return FDX[q].n+' '+fdTxt(q,fdVal(p,q)); }).join('<br>'),{sticky:true}).addTo(lg);
-    if(perto) L.marker([(p.ll[0][0]+p.ll[2][0])/2,(p.ll[0][1]+p.ll[2][1])/2],{interactive:false,zIndexOffset:900,icon:L.divIcon({html:'<div style="width:60px;text-align:center;font:700 10px sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000">'+fdTxt(k,x)+'</div>',iconSize:[60,12],iconAnchor:[30,6],className:''})}).addTo(lg);
+    if(!perto) return;
+    var a=MAP.latLngToLayerPoint(p.ll[0]), b=MAP.latLngToLayerPoint(p.ll[1]), c=MAP.latLngToLayerPoint(p.ll[2]), d1=a.distanceTo(b), d2=b.distanceTo(c), ld=Math.min(d1,d2);
+    var tx=fdTxt(k,x), v=d1<=d2?[c.x-b.x,c.y-b.y]:[b.x-a.x,b.y-a.y], fs, gi=0;
+    if(k!=='falha' && ld<34) tx=tx.replace(/^(-?)0,/,'$1,');   // ,278 em vez de 0,278 quando a parcela está pequena
+    fs=Math.min(12,ld*.95/(tx.length*.56)); if(fs<8.5){ gi=Math.atan2(v[1],v[0])*180/Math.PI; if(gi>90) gi-=180; if(gi<=-90) gi+=180; fs=Math.min(11,ld*.8,Math.max(d1,d2)*.95/(tx.length*.56)); }
+    if(fs<6) return;
+    L.marker([(p.ll[0][0]+p.ll[2][0])/2,(p.ll[0][1]+p.ll[2][1])/2],{interactive:false,zIndexOffset:900,icon:L.divIcon({html:'<div style="width:60px;height:14px;line-height:14px;text-align:center;transform:rotate('+gi.toFixed(1)+'deg);font:700 '+fs.toFixed(1)+'px/14px sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000">'+tx+'</div>',iconSize:[60,14],iconAnchor:[30,7],className:''})}).addTo(lg);
   });
   var velha=$('fd-barra'); if(velha) velha.remove();
-  setNdviLayer('tif', lg, FDX[k].n+' por parcela · '+brData(res.data)+' · '+exp.name);
-  var d=document.createElement('div'); d.id='fd-barra'; d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:3000;background:rgba(7,9,10,.92);border:1px solid #30363d;border-radius:8px;padding:7px 10px;color:#e6edf3;font-size:12px;text-align:center;max-width:94vw';
-  d.innerHTML='<div class="agx-row" style="justify-content:center;margin:0 0 4px">'+T.map(function(q){ return '<button class="agx-btn'+(q===k?' pri':'')+'" data-q="'+q+'">'+FDX[q].n+'</button>'; }).join('')+'</div>'+fdLegenda(k,f)+' · '+brData(res.data)+'<button class="agx-btn" id="fd-sair" style="display:block;width:100%;margin-top:6px;font-weight:700">✕ Voltar ao croqui normal</button>';
+  setNdviLayer('tif', lg, FDX[k].n+' por parcela · '+brData(res.data)+' · '+exp.name); unchip('agx-chip-tif');
+  var d=document.createElement('div'); d.id='fd-barra'; d.className=barraMin?'min':'';
+  d.innerHTML='<div class="l1">'+T.map(function(q){ return '<button class="agx-btn'+(q===k?' pri':'')+'" data-q="'+q+'">'+(q==='falha'?'Falha':FDX[q].n)+'</button>'; }).join('')+'<button class="agx-btn" id="fd-min" title="Encolher ou abrir a barra">'+(barraMin?'▲':'▼')+'</button><button class="agx-btn" id="fd-sair" title="Voltar ao croqui normal">✕ Sair</button></div><div class="l2">'+esc(exp.name)+' · '+brData(res.data)+'<br>'+fdLegenda(k,f)+'</div>';
   document.body.appendChild(d);
-  d.querySelector('#fd-sair').onclick=function(){ try{ MAP.removeLayer(lg); }catch(e){} delete ndviLayers.tif; unchip('agx-chip-tif'); };
+  d.querySelector('#fd-sair').onclick=function(){ try{ MAP.removeLayer(lg); }catch(e){} delete ndviLayers.tif; unchip('agx-chip-tif'); painelVolta(); };
+  d.querySelector('#fd-min').onclick=function(){ barraMin=!barraMin; d.className=barraMin?'min':''; this.textContent=barraMin?'▲':'▼'; };
   d.querySelectorAll('[data-q]').forEach(function(b){ b.onclick=function(){ desenharParcelas(res, exp, b.dataset.q); }; });
-  function zm(){ if($('fd-barra')===d && (MAP.getZoom()>=19)!==perto) desenharParcelas(res, exp, k); }
+  function zm(){ if($('fd-barra')===d && (MAP.getZoom()>=19 || perto)) desenharParcelas(res, exp, k); }
   MAP.on('zoomend', zm); lg.on('remove', function(){ MAP.off('zoomend', zm); d.remove(); });
 }
 
@@ -10968,6 +10984,8 @@ function fdTela(F, exp, ui){
       g.font='700 13px sans-serif'; g.lineWidth=4; g.strokeStyle='#000'; var nm='nº '+coletaNumero(exp,t.p.bloco,t.p.trat_idx); g.strokeText(nm,q[0],q[1]-27); g.fillStyle='#fff'; g.fillText(nm,q[0],q[1]-27); });
     var c=tela(meio()); g.beginPath(); g.arc(c[0],c[1],20,0,7); g.fillStyle='rgba(88,166,255,.45)'; g.fill(); g.fillStyle='#fff'; g.font='700 22px sans-serif'; g.fillText('✥',c[0],c[1]+1);
   }
+  /* (v81) a numeração está de cabeça para baixo em relação ao GPS e à bússola da foto? */
+  function virada(){ if(!S.C) return false; var q=S.C.EN.map(function(e){ return solo(e[0],e[1]); }), s=0; [[0,2],[1,3]].forEach(function(k){ var a=[S.P[k[1]][0]-S.P[k[0]][0],S.P[k[1]][1]-S.P[k[0]][1]], b=[q[k[1]][0]-q[k[0]][0],q[k[1]][1]-q[k[0]][1]]; s+=(a[0]*b[0]+a[1]*b[1])/((Math.hypot(a[0],a[1])*Math.hypot(b[0],b[1]))||1); }); return s<0; }
   function meio(){ return [0,1].map(function(i){ return (S.P[0][i]+S.P[1][i]+S.P[2][i]+S.P[3][i])/4; }); }
   function caber(){ var W=cv.clientWidth, Hh=cv.clientHeight; S.z=Math.min(W/F.w,Hh/F.h); S.tx=(W-F.w*S.z)/2; S.ty=(Hh-F.h*S.z)/2; }
   var pt={}, pega=null, pin=null;
@@ -10993,6 +11011,7 @@ function fdTela(F, exp, ui){
       J.vaoC=J._pv&&J.sem?J._pv-J.sem:null; S.P=J.P; S.J=J; $('fd-msg').textContent='✓ Encaixado. Confira se as pontas são mesmo as pontas.'+(J.vaoL!=null?' Entre parcelas: '+br(J.vaoL)+' (croqui '+br(J.croL)+').':'')+(J.sem?' Comprimento semeado: '+br(J.sem)+' (croqui '+br(J.C)+').':'')+(J.vaoC!=null?' Corredor: '+br(J.vaoC)+' (croqui '+br(J.croC)+').':'');
       var sc=S.C.S.filter(function(t,i){ return J.aj[i].cor<=.05; }).map(function(t){ return coletaNumero(exp,t.p.bloco,t.p.trat_idx); }).sort(function(a,b){ return a-b; });
       if(sc.length) $('fd-msg').textContent+=' ⚠ Em '+sc.length+' parcelas o corredor não aparece em nenhuma coluna da carreira; a ponta delas é estimada: '+sc.join(', ')+'.';
+      if(virada()) $('fd-msg').insertAdjacentHTML('beforeend','<div style="color:#ff7b72;font-weight:700">⚠ A numeração está de cabeça para baixo em relação ao GPS da foto. Se não foi de propósito, toque em Girar numeração e encaixe de novo.</div>');
       des();
     }).catch(function(e){ b.disabled=false; $('fd-msg').textContent=e.message||e; }); },30);
   };
@@ -11004,6 +11023,7 @@ function fdTela(F, exp, ui){
   $('fd-x').onclick=function(){ sair(); ui.status('Cálculo cancelado.',0); };
   $('fd-ok').onclick=function(){
     var H=hom(), W=F.w, fora=0; if(!H){ msg('Os quatro pontos precisam formar um quadrilátero','ty'); return; }
+    if(virada() && !confirm('A numeração das parcelas está de cabeça para baixo em relação ao GPS da foto. Cada valor iria para a parcela da outra ponta.\n\nCalcular assim mesmo?')) return;
     var IX=Object.keys(F.ix), J=S.J, aviso='', lim=null;
     if(!J) aviso='Croqui não encaixado nas linhas: a falha na linha não foi calculada.';
     else if(J.entreMed>.45) aviso='As linhas já se fecharam: não dá mais para medir falha por esta foto.';
@@ -11128,7 +11148,8 @@ function renderTif(res, exp, k){
   h+='</table></details></div>';
   box.innerHTML=h;
   box.querySelectorAll('[data-ix]').forEach(function(b){ b.onclick=function(){ renderTif(res, exp, b.dataset.ix); }; });
-  $('agx-t-map').onclick=function(){ $('agx-ndvi').classList.remove('on'); desenharParcelas(res, exp, k); };
+  $('agx-t-map').onclick=function(){ $('agx-ndvi').classList.remove('on'); painelSome(); desenharParcelas(res, exp, k);
+    setTimeout(function(){ try{ MAP.invalidateSize(); var b=L.latLngBounds([]); res.plots.forEach(function(p){ if(fdVal(p,k)!=null) p.ll.forEach(function(q){ b.extend(q); }); }); if(b.isValid()) MAP.fitBounds(b,{paddingTopLeft:[8,48],paddingBottomRight:[8,96],maxZoom:22}); }catch(e){} }, 150); };
   if($('agx-t-img')) $('agx-t-img').onclick=function(){ fdImagem(res, exp, k); };
   $('agx-t-cad').onclick=function(){ lancarNoCaderno(res, exp); };
   $('agx-t-csv').onclick=function(){ csvTif(res, exp); };
