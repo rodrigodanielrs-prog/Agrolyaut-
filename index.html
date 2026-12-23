@@ -1181,7 +1181,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo" title="Versão 82">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v82</small></div>
+    <div class="logo" title="Versão 83">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v83</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -10784,6 +10784,20 @@ function fdBanda(b, prog){   // reflectância relativa já na posição da NIR
     })(); });
   });
 }
+/* (v83) SAVI = 1,5 x (NIR - V) / (NIR + V + 0,5). O 0,5 só vale com reflectância de 0 a 1, e a foto sem painel dá só a relativa.
+   Então a escala sai do próprio solo da foto: a mediana do NIR no quarto mais baixo do NDVI vira FDNIRSOLO. */
+var FDNIRSOLO=.20;
+function fdSavi(N, V, nd){
+  var a=[], i, p=Math.max(1,Math.floor(N.length/40000)); for(i=0;i<N.length;i+=p) if(nd[i]!==-32768) a.push([nd[i],N[i]]);
+  a.sort(function(x,y){ return x[0]-y[0]; }); a=a.slice(Math.floor(a.length*.05),Math.floor(a.length*.25)).map(function(x){ return x[1]; }).sort(function(x,y){ return x-y; });
+  var k=a.length?FDNIRSOLO/a[a.length>>1]:1, o=new Int16Array(N.length); for(i=0;i<o.length;i++) o[i]=nd[i]===-32768?-32768:Math.max(-1e4,Math.min(15e3,Math.round(1.5*k*(N[i]-V[i])/(k*(N[i]+V[i])+.5)*1e4))); return o;
+}
+function fdSuave(a, w, h){ var f=new Float32Array(a.length); for(var i=0;i<f.length;i++) f[i]=a[i]===-32768?0:a[i]/1e4; return fdBox(fdBox(f,w,h,1),w,h,1); }
+function fdCorte(F, J, m){   // meio do caminho entre o solo da entrelinha e a linha plantada, no índice pedido
+  var li=0, ni=0, gp=[], at=function(x,y){ x=Math.round(x); y=Math.round(y); return x<0||y<0||x>=F.w||y>=F.h?0:m[y*F.w+x]; };
+  J.E.forEach(function(e,i){ var a=J.aj[i]; for(var r=0;r<J.n;r++) for(var s=-.42;s<=.421;s+=.03){ var y=(s*J.C+a.c)*J.M, d=((r-(J.n-1)/2)*J.es+a.l+a.g*2*s)*J.M; li+=at(e.c[0]+e.x[0]*d+e.y[0]*y,e.c[1]+e.x[1]*d+e.y[1]*y); ni++; if(r<J.n-1){ d+=J.es/2*J.M; gp.push(at(e.c[0]+e.x[0]*d+e.y[0]*y,e.c[1]+e.x[1]*d+e.y[1]*y)); } } });
+  gp.sort(function(a,b){ return a-b; }); return (gp[Math.floor(gp.length*.5)]+li/ni)/2;
+}
 function fdAbrir(files, exp, ui){
   if(!libOk()) return; ui.status('Lendo as fotos…',.02);
   Promise.all([].map.call(files, fdLer)).then(function(L){
@@ -10797,6 +10811,7 @@ function fdAbrir(files, exp, ui){
     return fdBanda(n,prog('o infravermelho')).then(function(N){ passo=1; F.w=N.w; F.h=N.h;
       return fila.reduce(function(ant,q){ return ant.then(function(){ return fdBanda(q[1],prog(q[2])); }).then(function(B){
         var o=new Int16Array(N.a.length); for(var i=0;i<o.length;i++){ var x=N.a[i]+B.a[i]; o[i]=x>1e-6?Math.max(-1e4,Math.min(1e4,Math.round((N.a[i]-B.a[i])/x*1e4))):-32768; }   // índice x 10000; -32768 = sem dado
+        if(q[0]==='ndvi') F.savi=fdSavi(N.a,B.a,o);
         F.ix[q[0]]=o; passo++;
       }); }, Promise.resolve());
     }).then(function(){ ui.status('Encaixe o croqui na foto.',1); fdTela(F, exp, ui); });
@@ -10942,9 +10957,9 @@ function fdEncaixar(F, S, exp, prog){
       vaoL:pu?pu*med('X')/M-n*es:null, sem:(function(){ var a=FL.map(function(x){ return x.L; }).filter(Boolean).sort(function(x,y){ return x-y; }); return a.length?a[a.length>>1]:null; })(), vaoC:null, croL:pu?pu-n*es:null, croC:pv?pv-C:null, nota:-b.f, FL:FL, _pv:pv?pv*med('Y')/M:null};
   });
 }
-function fdFalha(F, J, i, lim){   // % da linha em trechos de 30 cm ou mais sem planta, no miolo da parcela
+function fdFalha(F, J, i, lim, m){ m=m||F.sm;   // % da linha em trechos de 30 cm ou mais sem planta, no miolo da parcela
   var e=J.E[i], a=J.aj[i], w=F.w, h=F.h, tot=0, vaz=0, L=J.C*.85;
-  var le=function(x,y){ x=Math.round(x); y=Math.round(y); return x<0||y<0||x>=w||y>=h?0:F.sm[y*w+x]; };
+  var le=function(x,y){ x=Math.round(x); y=Math.round(y); return x<0||y<0||x>=w||y>=h?0:m[y*w+x]; };
   for(var r=0;r<J.n;r++){ var seg=0; for(var y=-L/2;y<=L/2+.005;y+=.01){ var d=((r-(J.n-1)/2)*J.es+a.l+a.g*y/(J.C/2))*J.M, v=0, Y=(y+a.c)*J.M; for(var z=-1;z<2;z++) v=Math.max(v,le(e.c[0]+e.x[0]*(d+z)+e.y[0]*Y,e.c[1]+e.x[1]*(d+z)+e.y[1]*Y)); tot++; if(v<=lim) seg++; else { if(seg>=30) vaz+=seg; seg=0; } } if(seg>=30) vaz+=seg; }
   return vaz/tot*100;
 }
@@ -10957,19 +10972,21 @@ function fdTela(F, exp, ui){
     for(i=0;i<256;i++){ var q=i/255; c[i]=q<.5?[68-35*q*2,1+143*q*2,84+56*q*2]:[33+220*(q-.5)*2,144+87*(q-.5)*2,140-103*(q-.5)*2]; }
     for(i=0;i<F.ix.ndvi.length;i++){ var n=F.ix.ndvi[i]/1e4, k=c[Math.max(0,Math.min(255,Math.round((n-.1)/.4*255)))]; D[i*4]=k[0]; D[i*4+1]=k[1]; D[i*4+2]=k[2]; D[i*4+3]=255; }
     x.putImageData(I,0,0); })();
-  var passo=function(t,id,v,u){ return '<span style="display:flex;align-items:center;gap:4px;white-space:nowrap;width:100%"><span style="flex:1;max-width:190px">'+t+'</span><button class="agx-btn" data-p="'+id+'" data-s="-1" aria-label="Diminuir" style="padding:7px 12px;font-weight:700;font-size:15px">−</button><input type="text" inputmode="'+(u?'numeric':'decimal')+'" class="agx-inp" id="'+id+'" value="'+v+'"'+(u?'':' placeholder="auto"')+' style="width:'+(u?46:56)+'px;text-align:center">'+u+'<button class="agx-btn" data-p="'+id+'" data-s="1" aria-label="Aumentar" style="padding:7px 12px;font-weight:700;font-size:15px">+</button><button class="agx-btn pri" data-auto="'+id+'" style="padding:7px 10px">Auto</button></span>'; };
+  var passo=function(t,id,v,u){ return '<span style="display:flex;align-items:center;gap:4px;white-space:nowrap;width:100%"><span style="flex:1;max-width:190px">'+t+'</span><button class="agx-btn" data-p="'+id+'" data-s="-1" aria-label="Diminuir" style="padding:7px 12px;font-weight:700;font-size:15px">−</button><input type="text" inputmode="'+(u?'numeric':'decimal')+'" class="agx-inp" id="'+id+'" value="'+v+'"'+(u?'':' placeholder="auto"')+' style="width:'+(u?46:56)+'px;text-align:center">'+u+'<button class="agx-btn" data-p="'+id+'" data-s="1" aria-label="Aumentar" style="padding:7px 12px;font-weight:700;font-size:15px">+</button>'+(u?'<button class="agx-btn pri" data-auto="'+id+'" style="padding:7px 10px">Auto</button>':'')+'</span>'; };
   var old=$('fd-tela'); if(old) old.remove();
   var o=document.createElement('div'); o.id='fd-tela'; o.style.cssText='position:fixed;inset:0;z-index:100000;background:#07090a;display:flex;flex-direction:column;color:#e6edf3;font-size:13px';
   o.innerHTML='<div style="padding:8px 12px;line-height:1.45"><b>Encaixe o croqui na foto</b> <button class="agx-x" id="fd-x" style="float:right">✕</button><div style="font-size:12px;color:#9fb0bb"><b>1.</b> Arraste cada ponto numerado até o <b>meio</b> da parcela da ponta, chegando perto. O ✥ move tudo; dois dedos aproximam. <b>2.</b> Toque em <b>Encaixar nas linhas</b>. <b>3.</b> Confira e calcule.</div><div id="fd-msg" style="font-size:12px;color:#7ee787;min-height:16px"></div></div>'+
     '<div id="fd-area" style="flex:1;position:relative;overflow:hidden;touch-action:none"><canvas id="fd-cv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas></div>'+
     '<div style="padding:8px 12px"><div class="agx-row" id="fd-bl">Blocos nesta foto: '+nB.map(function(b){ return '<label><input type="checkbox" value="'+b+'"'+(S.bl.indexOf(b)>=0?' checked':'')+'> '+b+'</label>'; }).join(' ')+'</div>'+
     '<div class="agx-row" style="gap:5px">'+passo('Largura da parcela','fd-lw','100','%')+passo('Comprimento','fd-lc','90','%')+'</div>'+
-    '<div class="agx-row" style="gap:6px">'+passo('NDVI de planta <a id="fd-lim-q" style="color:#58a6ff;font-weight:700;padding:6px;cursor:pointer">(?)</a>','fd-lim','','')+'</div>'+
-    '<div id="fd-lim-t" style="display:none;font-size:12px;color:#9fb0bb;line-height:1.4;padding:2px 0 6px">Serve só para medir a <b>falha na linha</b>. Acima desse valor o ponto conta como planta; abaixo, como solo. Em <b>Auto</b> o app escolhe pela própria foto, e é o indicado. Se aumentar, aparece mais falha; se diminuir, menos. Não muda o NDVI.</div>'+
+    '<div class="agx-row" style="gap:4px;margin-top:4px"><span style="width:100%">Separar planta do solo: <span id="fd-usa" style="color:#7ee787"></span> <a id="fd-lim-q" style="color:#58a6ff;padding:4px;cursor:pointer;text-decoration:underline">o que é?</a></span>'+
+    '<span style="display:flex;gap:5px;width:100%">'+[['auto','Automático'],['savi','SAVI'],['man','Digitar valor']].map(function(m){ return '<button class="agx-btn'+(m[0]==='auto'?' pri':'')+'" data-sep="'+m[0]+'" style="flex:1;padding:9px 4px">'+m[1]+'</button>'; }).join('')+'</span></div>'+
+    '<div class="agx-row" id="fd-lim-r" style="display:none">'+passo('NDVI acima de','fd-lim','','')+'</div>'+
+    '<div id="fd-lim-t" style="display:none;font-size:12px;color:#9fb0bb;line-height:1.4;padding:2px 0 6px">Serve só para medir a <b>falha na linha</b>. Acima desse valor o ponto conta como planta; abaixo, como solo. No <b>Automático</b> o app escolhe o valor do NDVI pela própria foto, e é o indicado. Em <b>Digitar valor</b> tu escolhe. Se aumentar, aparece mais falha; se diminuir, menos. Não muda o NDVI.<br><b>SAVI</b> é o NDVI com correção do efeito do solo; pode ajudar com planta pequena e muito solo aparecendo. A escala é estimada pela própria foto. Para comparar datas, use sempre a mesma opção.</div>'+
     '<div class="agx-row"><button class="agx-btn" id="fd-giro">⟲ Girar numeração</button><button class="agx-btn" id="fd-gps">Voltar à posição do GPS</button></div><div class="agx-row"><button class="agx-btn pri" id="fd-enc" style="flex:1">🧲 Encaixar nas linhas</button><button class="agx-btn pri" id="fd-ok" style="flex:1">📐 Calcular</button></div></div>';
   document.body.appendChild(o);
   var cv=$('fd-cv'), g=cv.getContext('2d'), dpr=Math.min(2,window.devicePixelRatio||1), A=null;
-  function solta(){ if(S.J){ S.J=null; $('fd-lim').placeholder='auto'; $('fd-msg').textContent=''; } }
+  function solta(){ if(S.J){ S.J=null; usa(); $('fd-msg').textContent=''; } }
   function gps(){ solta(); S.C=fdCroqui(exp,F.m,S.bl); if(!S.C) return; S.giro=0; S.P=S.C.EN.map(function(e){ return solo(e[0],e[1]); });
     var mx=(S.P[0][0]+S.P[2][0])/2, my=(S.P[0][1]+S.P[2][1])/2, dx=mx<0||mx>F.w?F.w/2-mx:0, dy=my<0||my>F.h?F.h/2-my:0; S.P.forEach(function(p){ p[0]+=dx; p[1]+=dy; }); }
   function hom(){ return m3quad(S.C.K,S.P); }
@@ -11007,7 +11024,14 @@ function fdTela(F, exp, ui){
   cv.onwheel=function(e){ e.preventDefault(); zoom(e.deltaY<0?1.2:1/1.2,pos(e)); des(); };
   o.querySelectorAll('#fd-bl input').forEach(function(i){ i.onchange=function(){ var b=[].filter.call(o.querySelectorAll('#fd-bl input'),function(x){ return x.checked; }).map(function(x){ return +x.value; }); if(!b.length){ i.checked=true; return; } S.bl=b; gps(); des(); }; });
   ['lw','lc'].forEach(function(k){ $('fd-'+k).oninput=function(){ var n=parseFloat(this.value); if(n>=20&&n<=140){ S[k]=n; des(); } }; });
-  function limAuto(){ return S.J?Math.round((S.J.entreMed+S.J.linha)*50)/100:null; }
+  function savi(){ return S.sep==='savi' && F.savi; }
+  function mapaSep(){ if(!savi()) return F.sm; if(!F.smS) F.smS=fdSuave(F.savi,F.w,F.h); return F.smS; }
+  function limAuto(){ if(!S.J) return null; if(savi()){ if(S.J.corteS==null) S.J.corteS=fdCorte(F,S.J,mapaSep()); return Math.round(S.J.corteS*100)/100; } return Math.round((S.J.entreMed+S.J.linha)*50)/100; }
+  function usa(){ var a=S.sep==='man'?null:limAuto(); $('fd-usa').textContent=S.sep==='man'?'':(savi()?'SAVI':'NDVI')+(a==null?'':' '+a.toFixed(2).replace('.',',')); }
+  o.querySelectorAll('[data-sep]').forEach(function(b){ b.onclick=function(){
+    S.sep=b.dataset.sep; o.querySelectorAll('[data-sep]').forEach(function(x){ x.classList.toggle('pri',x===b); }); var i=$('fd-lim'), m=S.sep==='man', a=limAuto();
+    $('fd-lim-r').style.display=m?'':'none'; i.value=m&&a!=null?a.toFixed(2).replace('.',','):''; i.placeholder=''; usa(); des(); if(m){ try{ i.focus(); i.select(); }catch(e){} } }; });
+  usa();
   var PAD={'fd-lw':'100','fd-lc':'90','fd-lim':''};
   function autos(){ o.querySelectorAll('[data-auto]').forEach(function(b){ var i=$(b.dataset.auto); b.classList.toggle('pri', String(i.value).trim()===PAD[i.id]); }); }
   o.querySelectorAll('[data-auto]').forEach(function(b){ var i=$(b.dataset.auto); b.onclick=function(){ i.value=PAD[i.id]; if(i.oninput) i.oninput(); autos(); }; i.addEventListener('input',autos); i.onfocus=function(){ try{ i.select(); }catch(e){} }; });
@@ -11020,7 +11044,7 @@ function fdTela(F, exp, ui){
     setTimeout(function(){ fdEncaixar(F,S,exp,function(p){ $('fd-msg').textContent='Procurando as linhas… '+Math.round(p*100)+'%'; }).then(function(J){
       b.disabled=false; var br=function(x){ return x.toFixed(2).replace('.',',')+' m'; };
       if(J.linha-J.entre<.04 || (J.nota<20 && J.linha-J.entre<.07)){ S.P=antes; S.J=null; $('fd-msg').innerHTML='<span style="color:#e3b341">Não achei as linhas aqui. Chegue os quatro pontos mais perto do meio das parcelas das pontas e tente de novo.</span>'; des(); return; }
-      J.vaoC=J._pv&&J.sem?J._pv-J.sem:null; S.P=J.P; S.J=J; $('fd-lim').placeholder=limAuto().toFixed(2).replace('.',','); $('fd-msg').textContent='✓ Encaixado. Confira se as pontas são mesmo as pontas.'+(J.vaoL!=null?' Entre parcelas: '+br(J.vaoL)+' (croqui '+br(J.croL)+').':'')+(J.sem?' Comprimento semeado: '+br(J.sem)+' (croqui '+br(J.C)+').':'')+(J.vaoC!=null?' Corredor: '+br(J.vaoC)+' (croqui '+br(J.croC)+').':'');
+      J.vaoC=J._pv&&J.sem?J._pv-J.sem:null; S.P=J.P; S.J=J; if(S.sep==='man'&&!$('fd-lim').value) $('fd-lim').value=limAuto().toFixed(2).replace('.',','); usa(); $('fd-msg').textContent='✓ Encaixado. Confira se as pontas são mesmo as pontas.'+(J.vaoL!=null?' Entre parcelas: '+br(J.vaoL)+' (croqui '+br(J.croL)+').':'')+(J.sem?' Comprimento semeado: '+br(J.sem)+' (croqui '+br(J.C)+').':'')+(J.vaoC!=null?' Corredor: '+br(J.vaoC)+' (croqui '+br(J.croC)+').':'');
       var sc=S.C.S.filter(function(t,i){ return J.aj[i].cor<=.05; }).map(function(t){ return coletaNumero(exp,t.p.bloco,t.p.trat_idx); }).sort(function(a,b){ return a-b; });
       if(sc.length) $('fd-msg').textContent+=' ⚠ Em '+sc.length+' parcelas o corredor não aparece em nenhuma coluna da carreira; a ponta delas é estimada: '+sc.join(', ')+'.';
       if(virada()) $('fd-msg').insertAdjacentHTML('beforeend','<div style="color:#ff7b72;font-weight:700">⚠ A numeração está de cabeça para baixo em relação ao GPS da foto. Se não foi de propósito, toque em Girar numeração e encaixe de novo.</div>');
@@ -11036,23 +11060,24 @@ function fdTela(F, exp, ui){
   $('fd-ok').onclick=function(){
     var H=hom(), W=F.w, fora=0; if(!H){ msg('Os quatro pontos precisam formar um quadrilátero','ty'); return; }
     if(virada() && !confirm('A numeração das parcelas está de cabeça para baixo em relação ao GPS da foto. Cada valor iria para a parcela da outra ponta.\n\nCalcular assim mesmo?')) return;
+    if(S.sep==='man' && !(parseFloat(String($('fd-lim').value).replace(',','.'))>0)){ msg('Digite o valor do NDVI ou volte para Automático','ty'); return; }
     var IX=Object.keys(F.ix), J=S.J, aviso='', lim=null;
     if(!J) aviso='Croqui não encaixado nas linhas: a falha na linha não foi calculada.';
     else if(J.entreMed>.45) aviso='As linhas já se fecharam: não dá mais para medir falha por esta foto.';
-    else { var lq=parseFloat(String($('fd-lim').value).replace(',','.')); lim=lq>0&&lq<1?lq:Math.round((J.entreMed+J.linha)*50)/100; }   // meio do caminho entre o solo da entrelinha e a linha plantada
+    else { var lq=parseFloat(String($('fd-lim').value).replace(',','.')); lim=S.sep==='man'&&lq>0&&lq<1?lq:limAuto(); }   // meio do caminho entre o solo da entrelinha e a linha plantada
     var out=S.C.S.map(function(t, it){
       var q=polig(H,t), xs=q.map(function(p){ return p[0]; }), ys=q.map(function(p){ return p[1]; }), x0=Math.floor(Math.min.apply(null,xs)), x1=Math.ceil(Math.max.apply(null,xs)), y0=Math.floor(Math.min.apply(null,ys)), y1=Math.ceil(Math.max.apply(null,ys)), n=0, s2=0, tot=0, s={};
       IX.forEach(function(k){ s[k]=0; });
       for(var y=y0;y<=y1;y++) for(var x=x0;x<=x1;x++) if(pip(x+.5,y+.5,q)){ tot++; if(x<0||y<0||x>=W||y>=F.h) continue; var o=y*W+x, falta=false; for(var i=0;i<IX.length;i++) if(F.ix[IX[i]][o]===-32768) falta=true; if(falta) continue; n++; for(i=0;i<IX.length;i++) s[IX[i]]+=F.ix[IX[i]][o]; var z=F.ix.ndvi[o]; s2+=z*z; }
       if(n<tot*.95||!n){ fora++; n=0; }   // parcela cortada pela borda da foto não entra
-      var v={}; IX.forEach(function(k){ v[k]=n?s[k]/n/1e4:null; }); v.falha=n&&lim!=null?fdFalha(F,J,it,lim):null;
+      var v={}; IX.forEach(function(k){ v[k]=n?s[k]/n/1e4:null; }); v.falha=n&&lim!=null?fdFalha(F,J,it,lim,mapaSep()):null;
       return {bloco:t.p.bloco, trat_idx:t.p.trat_idx, trat_nome:t.p.trat_nome, ll:t.p.ll, px:q, uv:S.C.reta?t.uv:null, v:v, ndvi:v.ndvi, dp:n>1?Math.sqrt(Math.max(0,s2/n/1e8-v.ndvi*v.ndvi)):null, n:n};
     });
     if(fora===out.length){ msg('As parcelas estão fora da foto','ty'); return; }
-    var dia=F.m.data||hoje(), res={key:ndviKey(exp.id,'tif',dia+'_'+Date.now()), tipo:'tif', foto:1, data:dia, fonte:'Foto do drone, bloco '+S.bl.join(' e '), arquivo:F.nome, crs:J?'encaixada nas linhas':'encaixada à mão', pixelM:F.m.alt/F.m.d[0], bord:0, limiar:lim, aviso:aviso, vaoL:J?J.vaoL:null, vaoC:J?J.vaoC:null, plots:out, expNome:exp.name, H:H, ang:S.C.ang, esc:J?[J.E[0].X/J.M,J.E[0].Y/J.M]:[1,1]};
+    var dia=F.m.data||hoje(), res={key:ndviKey(exp.id,'tif',dia+'_'+Date.now()), tipo:'tif', foto:1, data:dia, fonte:'Foto do drone, bloco '+S.bl.join(' e '), arquivo:F.nome, crs:J?'encaixada nas linhas':'encaixada à mão', pixelM:F.m.alt/F.m.d[0], bord:0, limiar:lim, sep:savi()?'SAVI':'NDVI', aviso:aviso, vaoL:J?J.vaoL:null, vaoC:J?J.vaoC:null, plots:out, expNome:exp.name, H:H, ang:S.C.ang, esc:J?[J.E[0].X/J.M,J.E[0].Y/J.M]:[1,1]};
     KV.put('ndvi',res).then(function(){ window._fdFoto={key:res.key,v:v}; sair(); ui.status('Pronto: '+(out.length-fora)+' parcelas.'+(fora?' '+fora+' ficaram fora da foto.':''),1); ui.renderTif(res); });
   };
-  window._fd={S:S, F:F, des:des}; gps(); requestAnimationFrame(function(){ caber(); des(); });
+  window._fd={S:S, F:F, des:des, lim:limAuto}; gps(); requestAnimationFrame(function(){ caber(); des(); });
 }
 
 function abrirNdviModal(expId, aba){
@@ -11145,7 +11170,7 @@ function renderTif(res, exp, k){
   var T=fdTem(res); k=k&&T.indexOf(k)>=0?k:(T[0]||'ndvi');
   var ok=res.plots.filter(function(p){ return p.ndvi!=null; }), f=fdFaixa(res,k);
   var h='<div class="agx-card" style="margin-top:10px"><div class="agx-nm">'+brData(res.data)+' · '+esc(res.fonte)+'</div>'+
-        '<div class="agx-sub">'+esc(res.arquivo)+' · '+esc(res.crs)+' · pixel ≈ '+(res.pixelM<1?(res.pixelM*100).toFixed(1)+' cm':res.pixelM.toFixed(2)+' m')+(res.foto?'':' · bordadura '+res.bord+' m')+' · '+ok.length+'/'+res.plots.length+' parcelas com valor'+(res.limiar?' · planta = NDVI acima de '+String(res.limiar.toFixed(2)).replace('.',','):'')+'</div>';
+        '<div class="agx-sub">'+esc(res.arquivo)+' · '+esc(res.crs)+' · pixel ≈ '+(res.pixelM<1?(res.pixelM*100).toFixed(1)+' cm':res.pixelM.toFixed(2)+' m')+(res.foto?'':' · bordadura '+res.bord+' m')+' · '+ok.length+'/'+res.plots.length+' parcelas com valor'+(res.limiar?' · planta = '+(res.sep||'NDVI')+' acima de '+String(res.limiar.toFixed(2)).replace('.',','):'')+'</div>';
   if(res.pixelM>2) h+='<div class="agx-note" style="color:#e3b341">Pixel grande para parcelas: cada parcela tem poucos pixels e o valor mistura vizinhas.</div>';
   if(res.aviso) h+='<div class="agx-note" style="color:#e3b341">'+esc(res.aviso)+'</div>';
   if(T.length>1) h+='<div class="agx-row" style="margin-top:6px">'+T.map(function(q){ return '<button class="agx-btn'+(q===k?' pri':'')+'" data-ix="'+q+'">'+FDX[q].n+'</button>'; }).join('')+'</div>';
