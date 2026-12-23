@@ -1181,7 +1181,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo" title="Versão 79">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v79</small></div>
+    <div class="logo" title="Versão 80">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v80</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -9710,9 +9710,10 @@ function injectCSS(){
   '.agx-pill{display:flex;align-items:center;gap:4px;max-width:150px;margin-left:8px;background:var(--card,#121920);border:1px solid var(--bord,#1e2d3d);color:var(--txt,#cdd9e5);border-radius:14px;padding:4px 10px;font-size:11px;cursor:pointer;font-family:var(--fm,monospace)}',
   '.agx-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.agx-pill b{font-weight:400}',
-  '.agx-chips{position:absolute;top:10px;left:56px;z-index:650;display:flex;flex-direction:column;gap:4px;pointer-events:none}',
+  '.agx-chips{position:absolute;top:10px;left:56px;right:66px;align-items:flex-start;z-index:650;display:flex;flex-direction:column;gap:4px;pointer-events:none}',
   '.agx-chip{pointer-events:auto;background:rgba(7,9,10,.88);border:1px solid #d2a8ff;color:#d2a8ff;border-radius:12px;padding:3px 9px;font-size:10.5px;font-family:var(--fm,monospace);display:flex;gap:6px;align-items:center}',
   '.agx-chip.ndvi{border-color:#a6d96a;color:#a6d96a}',
+  '.agx-chip.ndvi button{flex:none;background:#a6d96a;color:#07090a;border-radius:8px;padding:7px 10px;font-weight:700;font-size:12px}',
   '.agx-chip button{background:none;border:none;color:inherit;cursor:pointer;font-size:12px;padding:0}',
   '.agx-prog{height:5px;background:var(--bord,#1e2d3d);border-radius:3px;overflow:hidden;margin-top:6px}',
   '.agx-prog div{height:100%;width:0;background:var(--grn,#3fb950);transition:width .2s}',
@@ -9959,7 +9960,7 @@ function chip(id, txt, cls, onClose){
   var box=ensureChips(); if(!box) return;
   var old=$(id); if(old) old.remove();
   var c=document.createElement('div'); c.className='agx-chip'+(cls?' '+cls:''); c.id=id;
-  c.innerHTML='<span>'+esc(txt)+'</span><button title="Remover">✕</button>';
+  c.innerHTML='<span>'+esc(txt)+'</span><button title="Remover">'+(cls==='ndvi'?'✕ Tirar':'✕')+'</button>';
   c.querySelector('button').onclick=onClose; box.appendChild(c);
 }
 function unchip(id){ var c=$(id); if(c) c.remove(); }
@@ -10644,8 +10645,9 @@ function desenharParcelas(res, exp, k){
   var velha=$('fd-barra'); if(velha) velha.remove();
   setNdviLayer('tif', lg, FDX[k].n+' por parcela · '+brData(res.data)+' · '+exp.name);
   var d=document.createElement('div'); d.id='fd-barra'; d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:3000;background:rgba(7,9,10,.92);border:1px solid #30363d;border-radius:8px;padding:7px 10px;color:#e6edf3;font-size:12px;text-align:center;max-width:94vw';
-  d.innerHTML='<div class="agx-row" style="justify-content:center;margin:0 0 4px">'+T.map(function(q){ return '<button class="agx-btn'+(q===k?' pri':'')+'" data-q="'+q+'">'+FDX[q].n+'</button>'; }).join('')+'</div>'+fdLegenda(k,f)+' · '+brData(res.data);
+  d.innerHTML='<div class="agx-row" style="justify-content:center;margin:0 0 4px">'+T.map(function(q){ return '<button class="agx-btn'+(q===k?' pri':'')+'" data-q="'+q+'">'+FDX[q].n+'</button>'; }).join('')+'</div>'+fdLegenda(k,f)+' · '+brData(res.data)+'<button class="agx-btn" id="fd-sair" style="display:block;width:100%;margin-top:6px;font-weight:700">✕ Voltar ao croqui normal</button>';
   document.body.appendChild(d);
+  d.querySelector('#fd-sair').onclick=function(){ try{ MAP.removeLayer(lg); }catch(e){} delete ndviLayers.tif; unchip('agx-chip-tif'); };
   d.querySelectorAll('[data-q]').forEach(function(b){ b.onclick=function(){ desenharParcelas(res, exp, b.dataset.q); }; });
   function zm(){ if($('fd-barra')===d && (MAP.getZoom()>=19)!==perto) desenharParcelas(res, exp, k); }
   MAP.on('zoomend', zm); lg.on('remove', function(){ MAP.off('zoomend', zm); d.remove(); });
