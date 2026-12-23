@@ -1181,7 +1181,7 @@ body.sol .nav-next{color:#fff!important}
 
 <div class="header">
   <div class="header-row1">
-    <div class="logo" title="Versão 81">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v81</small></div>
+    <div class="logo" title="Versão 82">Agro<span>Layout</span><small style="font-size:9px;font-weight:400;color:var(--mut);margin-left:3px">v82</small></div>
     <div class="hsp"></div>
     <button class="icon-btn" onclick="loadProject()" title="Carregar projeto">📂</button>
     <button class="icon-btn" id="undo-btn" onclick="undo()" title="Desfazer última ação (Ctrl+Z)" style="opacity:.4">↶</button>
@@ -10756,7 +10756,7 @@ function fdLer(file){
     return {file:file, buf:buf, banda:g('BandName'), uuid:g('CaptureUUID'), data:(m.match(/xmp:CreateDate="(\d{4}-\d\d-\d\d)/)||[])[1],
       preto:+g('BlackLevel'), ganho:+g('SensorGain'), exp:+g('ExposureTime'), adj:+(g('SensorGainAdjustment')||1), irr:+g('Irradiance'),
       vk:nums(g('VignettingData')), vc:[+vc[1],+vc[2]], d:nums(g('DewarpData').split(';')[1]), cx:+g('CalibratedOpticalCenterX'), cy:+g('CalibratedOpticalCenterY'),
-      H:nums(g('CalibratedHMatrix')), lat:+g('GpsLatitude'), lng:+g('GpsLongitude'), alt:+g('RelativeAltitude'), yaw:+g('GimbalYawDegree'), pitch:+g('GimbalPitchDegree')};
+      H:nums(g('CalibratedHMatrix')), lat:+g('GpsLatitude'), lng:+g('GpsLongitude'), alt:+g('RelativeAltitude'), yaw:+g('GimbalYawDegree'), roll:+(g('GimbalRollDegree')||0), pitch:+g('GimbalPitchDegree')};
   });
 }
 function m3inv(m){ var a=m[0],b=m[1],c=m[2],d=m[3],e=m[4],f=m[5],g=m[6],h=m[7],i=m[8],D=a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g); return [(e*i-f*h)/D,(c*h-b*i)/D,(b*f-c*e)/D,(f*g-d*i)/D,(a*i-c*g)/D,(c*d-a*f)/D,(d*h-e*g)/D,(b*g-a*h)/D,(a*e-b*d)/D]; }
@@ -10831,6 +10831,7 @@ function fdGrade(S, C, larg){
 }
 function fdSolo(m,w,h){   // (leste, norte) em metros -> pixel, pela posição e direção gravadas na foto
   var y=m.yaw*D2R, p=m.pitch*D2R, fw=[Math.sin(y)*Math.cos(p),Math.cos(y)*Math.cos(p),Math.sin(p)], r=[Math.cos(y),-Math.sin(y),0], d=[fw[1]*r[2]-fw[2]*r[1],fw[2]*r[0]-fw[0]*r[2],fw[0]*r[1]-fw[1]*r[0]], f=m.d[0];
+  if(Math.cos((m.roll||0)*D2R)<0){ r=r.map(function(v){ return -v; }); d=d.map(function(v){ return -v; }); }   // (v82) com a câmera reta para baixo, o drone às vezes grava a direção ao contrário e o giro como 180°
   return function(e,n){ var z=-m.alt, a=r[0]*e+r[1]*n, b=d[0]*e+d[1]*n+d[2]*z, c=fw[0]*e+fw[1]*n+fw[2]*z; return [w/2+f*a/c, h/2+f*b/c]; };
 }
 /* (v77) encaixe nas linhas de semeadura. Parte dos quatro pontos já perto do lugar; procura a posição em que as linhas da
@@ -10956,16 +10957,19 @@ function fdTela(F, exp, ui){
     for(i=0;i<256;i++){ var q=i/255; c[i]=q<.5?[68-35*q*2,1+143*q*2,84+56*q*2]:[33+220*(q-.5)*2,144+87*(q-.5)*2,140-103*(q-.5)*2]; }
     for(i=0;i<F.ix.ndvi.length;i++){ var n=F.ix.ndvi[i]/1e4, k=c[Math.max(0,Math.min(255,Math.round((n-.1)/.4*255)))]; D[i*4]=k[0]; D[i*4+1]=k[1]; D[i*4+2]=k[2]; D[i*4+3]=255; }
     x.putImageData(I,0,0); })();
+  var passo=function(t,id,v,u){ return '<span style="display:flex;align-items:center;gap:4px;white-space:nowrap;width:100%"><span style="flex:1;max-width:190px">'+t+'</span><button class="agx-btn" data-p="'+id+'" data-s="-1" aria-label="Diminuir" style="padding:7px 12px;font-weight:700;font-size:15px">−</button><input type="text" inputmode="'+(u?'numeric':'decimal')+'" class="agx-inp" id="'+id+'" value="'+v+'"'+(u?'':' placeholder="auto"')+' style="width:'+(u?46:56)+'px;text-align:center">'+u+'<button class="agx-btn" data-p="'+id+'" data-s="1" aria-label="Aumentar" style="padding:7px 12px;font-weight:700;font-size:15px">+</button><button class="agx-btn pri" data-auto="'+id+'" style="padding:7px 10px">Auto</button></span>'; };
   var old=$('fd-tela'); if(old) old.remove();
   var o=document.createElement('div'); o.id='fd-tela'; o.style.cssText='position:fixed;inset:0;z-index:100000;background:#07090a;display:flex;flex-direction:column;color:#e6edf3;font-size:13px';
   o.innerHTML='<div style="padding:8px 12px;line-height:1.45"><b>Encaixe o croqui na foto</b> <button class="agx-x" id="fd-x" style="float:right">✕</button><div style="font-size:12px;color:#9fb0bb"><b>1.</b> Arraste cada ponto numerado até o <b>meio</b> da parcela da ponta, chegando perto. O ✥ move tudo; dois dedos aproximam. <b>2.</b> Toque em <b>Encaixar nas linhas</b>. <b>3.</b> Confira e calcule.</div><div id="fd-msg" style="font-size:12px;color:#7ee787;min-height:16px"></div></div>'+
     '<div id="fd-area" style="flex:1;position:relative;overflow:hidden;touch-action:none"><canvas id="fd-cv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas></div>'+
     '<div style="padding:8px 12px"><div class="agx-row" id="fd-bl">Blocos nesta foto: '+nB.map(function(b){ return '<label><input type="checkbox" value="'+b+'"'+(S.bl.indexOf(b)>=0?' checked':'')+'> '+b+'</label>'; }).join(' ')+'</div>'+
-    '<div class="agx-row"><label>Usar da largura <input type="number" class="agx-inp" id="fd-lw" value="100" min="20" max="140" style="width:58px">%</label><label>do comprimento <input type="number" class="agx-inp" id="fd-lc" value="90" min="20" max="120" style="width:58px">%</label> <label>Planta: NDVI acima de <input type="text" inputmode="decimal" class="agx-inp" id="fd-lim" placeholder="auto" style="width:52px"></label></div>'+
+    '<div class="agx-row" style="gap:5px">'+passo('Largura da parcela','fd-lw','100','%')+passo('Comprimento','fd-lc','90','%')+'</div>'+
+    '<div class="agx-row" style="gap:6px">'+passo('NDVI de planta <a id="fd-lim-q" style="color:#58a6ff;font-weight:700;padding:6px;cursor:pointer">(?)</a>','fd-lim','','')+'</div>'+
+    '<div id="fd-lim-t" style="display:none;font-size:12px;color:#9fb0bb;line-height:1.4;padding:2px 0 6px">Serve só para medir a <b>falha na linha</b>. Acima desse valor o ponto conta como planta; abaixo, como solo. Em <b>Auto</b> o app escolhe pela própria foto, e é o indicado. Se aumentar, aparece mais falha; se diminuir, menos. Não muda o NDVI.</div>'+
     '<div class="agx-row"><button class="agx-btn" id="fd-giro">⟲ Girar numeração</button><button class="agx-btn" id="fd-gps">Voltar à posição do GPS</button></div><div class="agx-row"><button class="agx-btn pri" id="fd-enc" style="flex:1">🧲 Encaixar nas linhas</button><button class="agx-btn pri" id="fd-ok" style="flex:1">📐 Calcular</button></div></div>';
   document.body.appendChild(o);
   var cv=$('fd-cv'), g=cv.getContext('2d'), dpr=Math.min(2,window.devicePixelRatio||1), A=null;
-  function solta(){ if(S.J){ S.J=null; $('fd-msg').textContent=''; } }
+  function solta(){ if(S.J){ S.J=null; $('fd-lim').placeholder='auto'; $('fd-msg').textContent=''; } }
   function gps(){ solta(); S.C=fdCroqui(exp,F.m,S.bl); if(!S.C) return; S.giro=0; S.P=S.C.EN.map(function(e){ return solo(e[0],e[1]); });
     var mx=(S.P[0][0]+S.P[2][0])/2, my=(S.P[0][1]+S.P[2][1])/2, dx=mx<0||mx>F.w?F.w/2-mx:0, dy=my<0||my>F.h?F.h/2-my:0; S.P.forEach(function(p){ p[0]+=dx; p[1]+=dy; }); }
   function hom(){ return m3quad(S.C.K,S.P); }
@@ -11003,12 +11007,20 @@ function fdTela(F, exp, ui){
   cv.onwheel=function(e){ e.preventDefault(); zoom(e.deltaY<0?1.2:1/1.2,pos(e)); des(); };
   o.querySelectorAll('#fd-bl input').forEach(function(i){ i.onchange=function(){ var b=[].filter.call(o.querySelectorAll('#fd-bl input'),function(x){ return x.checked; }).map(function(x){ return +x.value; }); if(!b.length){ i.checked=true; return; } S.bl=b; gps(); des(); }; });
   ['lw','lc'].forEach(function(k){ $('fd-'+k).oninput=function(){ var n=parseFloat(this.value); if(n>=20&&n<=140){ S[k]=n; des(); } }; });
+  function limAuto(){ return S.J?Math.round((S.J.entreMed+S.J.linha)*50)/100:null; }
+  var PAD={'fd-lw':'100','fd-lc':'90','fd-lim':''};
+  function autos(){ o.querySelectorAll('[data-auto]').forEach(function(b){ var i=$(b.dataset.auto); b.classList.toggle('pri', String(i.value).trim()===PAD[i.id]); }); }
+  o.querySelectorAll('[data-auto]').forEach(function(b){ var i=$(b.dataset.auto); b.onclick=function(){ i.value=PAD[i.id]; if(i.oninput) i.oninput(); autos(); }; i.addEventListener('input',autos); i.onfocus=function(){ try{ i.select(); }catch(e){} }; });
+  o.querySelectorAll('[data-p]').forEach(function(b){ b.onclick=function(){ var i=$(b.dataset.p), q=+b.dataset.s;
+    if(i.id==='fd-lim'){ var v=parseFloat(String(i.value).replace(',','.')); if(!(v>0)) v=limAuto(); if(v==null){ msg('Encaixe nas linhas primeiro: o valor automático sai da foto','ty'); return; } i.value=Math.max(.05,Math.min(.9,v+q*.01)).toFixed(2).replace('.',','); autos(); return; }
+    var n=parseFloat(i.value); if(!(n>0)) n=100; i.value=Math.max(20,Math.min(i.id==='fd-lw'?140:120,Math.round((n+q*5)/5)*5)); i.oninput(); autos(); }; });
+  $('fd-lim-q').onclick=function(){ var t=$('fd-lim-t'); t.style.display=t.style.display==='none'?'block':'none'; des(); };
   $('fd-enc').onclick=function(){
     var b=this, antes=S.P.map(function(p){ return p.slice(); }); b.disabled=true; $('fd-msg').textContent='Procurando as linhas…';
     setTimeout(function(){ fdEncaixar(F,S,exp,function(p){ $('fd-msg').textContent='Procurando as linhas… '+Math.round(p*100)+'%'; }).then(function(J){
       b.disabled=false; var br=function(x){ return x.toFixed(2).replace('.',',')+' m'; };
       if(J.linha-J.entre<.04 || (J.nota<20 && J.linha-J.entre<.07)){ S.P=antes; S.J=null; $('fd-msg').innerHTML='<span style="color:#e3b341">Não achei as linhas aqui. Chegue os quatro pontos mais perto do meio das parcelas das pontas e tente de novo.</span>'; des(); return; }
-      J.vaoC=J._pv&&J.sem?J._pv-J.sem:null; S.P=J.P; S.J=J; $('fd-msg').textContent='✓ Encaixado. Confira se as pontas são mesmo as pontas.'+(J.vaoL!=null?' Entre parcelas: '+br(J.vaoL)+' (croqui '+br(J.croL)+').':'')+(J.sem?' Comprimento semeado: '+br(J.sem)+' (croqui '+br(J.C)+').':'')+(J.vaoC!=null?' Corredor: '+br(J.vaoC)+' (croqui '+br(J.croC)+').':'');
+      J.vaoC=J._pv&&J.sem?J._pv-J.sem:null; S.P=J.P; S.J=J; $('fd-lim').placeholder=limAuto().toFixed(2).replace('.',','); $('fd-msg').textContent='✓ Encaixado. Confira se as pontas são mesmo as pontas.'+(J.vaoL!=null?' Entre parcelas: '+br(J.vaoL)+' (croqui '+br(J.croL)+').':'')+(J.sem?' Comprimento semeado: '+br(J.sem)+' (croqui '+br(J.C)+').':'')+(J.vaoC!=null?' Corredor: '+br(J.vaoC)+' (croqui '+br(J.croC)+').':'');
       var sc=S.C.S.filter(function(t,i){ return J.aj[i].cor<=.05; }).map(function(t){ return coletaNumero(exp,t.p.bloco,t.p.trat_idx); }).sort(function(a,b){ return a-b; });
       if(sc.length) $('fd-msg').textContent+=' ⚠ Em '+sc.length+' parcelas o corredor não aparece em nenhuma coluna da carreira; a ponta delas é estimada: '+sc.join(', ')+'.';
       if(virada()) $('fd-msg').insertAdjacentHTML('beforeend','<div style="color:#ff7b72;font-weight:700">⚠ A numeração está de cabeça para baixo em relação ao GPS da foto. Se não foi de propósito, toque em Girar numeração e encaixe de novo.</div>');
